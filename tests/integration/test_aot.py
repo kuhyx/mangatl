@@ -11,7 +11,8 @@ Run them with::
     pip install -e '.[ml,dev]'
     pytest tests/integration --cov=mangatl.adapters.aot
 
-They are excluded from the default ``pytest`` run by ``testpaths``.
+They are collected by the default ``pytest`` run too, so the coverage report
+measures ``aot.py`` wherever torch is installed. Without torch the module skips.
 """
 
 from __future__ import annotations
@@ -130,6 +131,21 @@ class TestCheckpointLoading:
         torch.save(model.state_dict(), path)
         loaded = load_aot_inpainter(path, "cpu")
         assert not loaded.training
+
+    def test_loads_a_safetensors_checkpoint(self, tmp_path: Path) -> None:
+        """The published checkpoint is ``model.safetensors``, not a pickle.
+
+        That branch reads the file through ``safetensors`` rather than
+        ``torch.load``, so it needs its own round trip.
+        """
+        st = pytest.importorskip("safetensors.torch", reason="needs the [ml] extra")
+        model = build_modules()["AOTGenerator"]()
+        path = tmp_path / "model.safetensors"
+        st.save_file({k: v.contiguous() for k, v in model.state_dict().items()}, str(path))
+        loaded = load_aot_inpainter(path, "cpu")
+        assert not loaded.training
+        for name, tensor in model.state_dict().items():
+            assert torch.equal(loaded.state_dict()[name], tensor)
 
 
 def _conv_class() -> object:

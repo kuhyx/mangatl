@@ -379,6 +379,46 @@ class TestAotInpainter:
         out = tmp_path / "clean.png"
         assert AotInpainter(settings).erase(page_image, [], out) == out
 
+    def test_loads_weights_once_then_generates_each_page(
+        self,
+        settings: Settings,
+        page_image: Path,
+        tmp_path: Path,
+        monkeypatch: pytest.MonkeyPatch,
+    ) -> None:
+        """With weights on disk the generator is loaded lazily, exactly once.
+
+        The network itself needs ``torch`` and is covered against the real
+        library in ``tests/integration``; here only the routing is under test,
+        so the loader and the generative fill are replaced.
+        """
+        settings.inpaint_weights.parent.mkdir(parents=True, exist_ok=True)
+        settings.inpaint_weights.write_bytes(b"")
+        loaded: list[tuple[Path, str]] = []
+        filled: list[Path] = []
+
+        def _load(weights: Path, device: str) -> object:
+            loaded.append((weights, device))
+            return object()
+
+        def _fill(self: AotInpainter, image_path: Path, regions: object, out_path: Path) -> Path:
+            del self, image_path, regions
+            filled.append(out_path)
+            return out_path
+
+        monkeypatch.setattr("mangatl.adapters.aot.load_aot_inpainter", _load)
+        monkeypatch.setattr(AotInpainter, "_generative_fill", _fill)
+
+        inpainter = AotInpainter(settings)
+        region = _region(Box(40, 40, 160, 140))
+        first = tmp_path / "first.png"
+        second = tmp_path / "second.png"
+        assert inpainter.erase(page_image, [region], first) == first
+        assert inpainter.erase(page_image, [region], second) == second
+
+        assert loaded == [(settings.inpaint_weights, "cpu")]
+        assert filled == [first, second]
+
     def test_mask_covers_glyphs_not_the_whole_balloon(
         self,
         settings: Settings,
