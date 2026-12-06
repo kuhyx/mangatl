@@ -33,19 +33,16 @@ dependencies = [
 [project.optional-dependencies]
 # Heavy ML extras. Deliberately NOT required to run the tests: every adapter
 # imports these lazily inside the call site, so the test suite fakes them.
-# torch/torchvision must be the CPU build (PyPI's Linux torch pulls NVIDIA's
-# proprietary CUDA wheels): [tool.uv.sources] pins both to the CPU index for uv, and
-# install-arch.sh installs them from it first for pip. torchvision is listed only so
-# that pin applies (ultralytics needs it; uv sources cover direct dependencies only).
+# Fully FOSS and CPU-only: every model runs on onnxruntime's MLAS kernels. No
+# torch: every x86_64 torch wheel (the CPU ones included) statically links
+# Intel's proprietary MKL, and ultralytics/manga-ocr only ever pulled it in.
+# scripts/check_foss_ml.sh is the gate that keeps it that way.
 ml = [
-  "torch==2.15.0",
-  "torchvision",
-  # aot.py loads the published `model.safetensors` through this; the adapter's
-  # require() message promises the extra provides it, so state it here rather
-  # than relying on it arriving transitively via manga-ocr -> transformers.
+  "onnxruntime==1.32.0",
+  # aot.py builds the AOT-GAN graph from the published weights with this.
+  "onnx==1.23.2",
+  # aot.py reads the published `model.safetensors` through safetensors.numpy.
   "safetensors==0.8.0",
-  "manga-ocr==0.1.16",
-  "ultralytics==8.4.226",
   "opencv-python-headless==5.1.0.95",
   "numpy==2.5.5",
 ]
@@ -63,20 +60,6 @@ dev = [
 
 [project.scripts]
 mangatl = "mangatl.cli:main"
-
-[[tool.uv.index]]
-name = "pytorch-cpu"
-url = "https://download.pytorch.org/whl/cpu"
-explicit = true
-
-[tool.uv.sources]
-torch = { index = "pytorch-cpu" }
-torchvision = { index = "pytorch-cpu" }
-
-[tool.uv]
-# ultralytics depends on NVIDIA's NVML bindings for GPU stats; this CPU-only
-# install has no GPU and foss-audit bans nvidia-* (data/curated.json banned).
-exclude-dependencies = ["nvidia-ml-py"]
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/mangatl"]

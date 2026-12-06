@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 if TYPE_CHECKING:
     from types import ModuleType
@@ -11,7 +11,7 @@ if TYPE_CHECKING:
 def require(module: str, extra: str = "ml") -> ModuleType:
     """Import a heavy optional dependency, or fail in a way the pipeline handles.
 
-    The adapters import ``torch``/``ultralytics``/``manga_ocr`` lazily, so a box
+    The adapters import ``onnxruntime``/``numpy``/``cv2`` lazily, so a box
     without the ``[ml]`` extra only discovers the gap mid-request. ``ImportError``
     is not in the set :meth:`mangatl.pipeline.Pipeline.run` catches, so left alone
     it escapes as an unhandled 500 instead of a failed page. Re-raising as
@@ -38,3 +38,16 @@ def require(module: str, extra: str = "ml") -> ModuleType:
             f"Install it with: pip install -e '.[{extra}]'"
         )
         raise RuntimeError(msg) from exc
+
+
+def cpu_session(model: str | bytes) -> Any:
+    """Open an onnxruntime session on the CPU (MLAS) provider.
+
+    Args:
+        model: Path to an ``.onnx`` file, or a serialised model.
+
+    Returns:
+        An ``onnxruntime.InferenceSession``.
+    """
+    ort = require("onnxruntime")
+    return ort.InferenceSession(model, providers=["CPUExecutionProvider"])

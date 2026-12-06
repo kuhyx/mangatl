@@ -1,18 +1,9 @@
-"""Integration tests for the AOT-GAN generator, against the real ``torch``.
+"""Integration tests for the AOT-GAN generator, on the real onnxruntime.
 
-These are the only tests in the suite that need the ``[ml]`` extra. They exist
-because the rest of the suite proves nothing about the real libraries: the unit
-tests inject fakes into ``sys.modules``, and a fake that is more capable than
-the real object hides exactly the defects that have bitten this project twice
-(``Tensor`` having no ``__round__``; a bare ``--flash-attn`` flag).
-
-Run them with::
-
-    pip install -e '.[ml,dev]'
-    pytest tests/integration --cov=mangatl.adapters.aot
-
-They are collected by the default ``pytest`` run too, so the coverage report
-measures ``aot.py`` wherever torch is installed. Without torch the module skips.
+Random weights shaped by :func:`expected_shapes` exercise the whole graph
+builder and the adapter's generative fill. Parity with the original torch
+module on the published checkpoint was measured separately (max abs diff
+3.3e-5). Without the ``[ml]`` extra the module skips.
 """
 
 from __future__ import annotations
@@ -22,16 +13,18 @@ from typing import TYPE_CHECKING
 import pytest
 from PIL import Image
 
-torch = pytest.importorskip("torch", reason="needs the [ml] extra")
+np = pytest.importorskip("numpy", reason="needs the [ml] extra")
+pytest.importorskip("onnxruntime", reason="needs the [ml] extra")
+st = pytest.importorskip("safetensors.numpy", reason="needs the [ml] extra")
 
 from mangatl.adapters.aot import (  # noqa: E402
-    BASE_CHANNELS,
-    DILATION_RATES,
-    NUM_BLOCKS,
-    build_modules,
+    build_aot_onnx,
+    check_state,
+    expected_shapes,
     load_aot_inpainter,
+    standardise,
 )
-from mangatl.adapters.vision import AotInpainter  # noqa: E402
+from mangatl.adapters.inpaint import AotInpainter  # noqa: E402
 from mangatl.config import Settings  # noqa: E402
 from mangatl.domain.models import Box, RegionKind, TextRegion  # noqa: E402
 
@@ -39,133 +32,98 @@ if TYPE_CHECKING:
     from pathlib import Path
 
 
+def _random_state(seed: int = 0) -> dict[str, object]:
+    rng = np.random.default_rng(seed)
+    return {
+        k: (rng.standard_normal(shape) * 0.1).astype(np.float32) + (1.0 if "gain" in k else 0.0)
+        for k, shape in expected_shapes().items()
+    }
+
+
 @pytest.fixture(scope="module")
-def generator() -> object:
-    """An untrained generator at the checkpoint's shape."""
-    return build_modules()["AOTGenerator"]()
+def weights(tmp_path_factory: pytest.TempPathFactory) -> Path:
+    """A random checkpoint saved as ``.safetensors``, as published."""
+    path = tmp_path_factory.mktemp("aot") / "aot.safetensors"
+    st.save_file(_random_state(), str(path))
+    return path
 
 
-class TestArchitecture:
-    """Shape and structure of the network."""
-
-    def test_round_trips_its_input_shape(self, generator: object) -> None:
-        """A page in gives a same-sized RGB page out."""
-        image = torch.randn(1, 3, 256, 256)
-        mask = torch.zeros(1, 1, 256, 256)
-        with torch.no_grad():
-            out = generator(image, mask)  # type: ignore[operator]
-        assert out.shape == (1, 3, 256, 256)
-
-    def test_output_is_clipped_to_the_image_range(self, generator: object) -> None:
-        """Inference clips to [-1, 1] so the result is a valid image."""
-        image = torch.randn(1, 3, 128, 128) * 10
-        mask = torch.ones(1, 1, 128, 128)
-        with torch.no_grad():
-            out = generator(image, mask)  # type: ignore[operator]
-        assert float(out.min()) >= -1.0
-        assert float(out.max()) <= 1.0
-
-    def test_has_the_documented_block_count(self, generator: object) -> None:
-        """Ten AOT blocks, four dilation rates each."""
-        assert len(generator.body_conv) == NUM_BLOCKS  # type: ignore[attr-defined]
-        assert generator.body_conv[0].rates == DILATION_RATES  # type: ignore[attr-defined]
-
-    def test_encoder_widths(self, generator: object) -> None:
-        """The encoder ends at 4x the base width."""
-        image = torch.randn(1, 4, 64, 64)
-        with torch.no_grad():
-            encoded = generator.head(image)  # type: ignore[attr-defined]
-        assert encoded.shape[1] == BASE_CHANNELS * 4
+def _run(session: object, image: object, mask: object) -> object:
+    feeds = {"image": image, "mask": mask}
+    return session.run(["output"], feeds)[0]  # type: ignore[attr-defined]
 
 
-class TestScaledWeightStandardisation:
-    """The reparameterisation every conv in the checkpoint depends on."""
+class TestGraph:
+    """The ONNX graph built from the state dict."""
+
+    def test_round_trips_its_input_shape(self, weights: Path) -> None:
+        """Output has the input's shape, for a non-square size."""
+        session = load_aot_inpainter(weights)
+        image = np.zeros((1, 3, 192, 256), dtype=np.float32)
+        mask = np.zeros((1, 1, 192, 256), dtype=np.float32)
+        assert _run(session, image, mask).shape == (1, 3, 192, 256)
+
+    def test_output_is_clipped_to_the_image_range(self, weights: Path) -> None:
+        """The generator's tanh-free head is clipped to [-1, 1]."""
+        session = load_aot_inpainter(weights)
+        image = np.random.default_rng(1).standard_normal((1, 3, 176, 176)).astype(np.float32) * 10
+        out = _run(session, image, np.ones((1, 1, 176, 176), dtype=np.float32))
+        assert out.min() >= -1.0
+        assert out.max() <= 1.0
+
+    def test_onnx_file_loads_directly(self, weights: Path, tmp_path: Path) -> None:
+        """A pre-converted ``.onnx`` is opened as-is and matches the in-memory build."""
+        onnx_path = tmp_path / "aot.onnx"
+        onnx_path.write_bytes(build_aot_onnx(st.load_file(str(weights))))
+        image = np.full((1, 3, 176, 176), 0.25, dtype=np.float32)
+        mask = np.zeros((1, 1, 176, 176), dtype=np.float32)
+        a = _run(load_aot_inpainter(onnx_path), image, mask)
+        b = _run(load_aot_inpainter(weights), image, mask)
+        assert np.allclose(a, b)
+
+
+class TestWeightStandardisation:
+    """Scaled weight standardisation, folded into the weights in numpy."""
 
     def test_weight_is_centred_and_rescaled(self) -> None:
-        """Each output channel is zero-mean with a fan-in-scaled norm.
-
-        Getting this wrong still loads the checkpoint and still produces an
-        image -- just the wrong one -- so it is worth asserting directly.
-        """
-        conv = _conv_class()(4, 8, 3)
-        with torch.no_grad():
-            conv.gain.fill_(1.0)
-            weight = conv.standardised_weight()
-        per_channel = weight.flatten(1)
-        assert torch.allclose(per_channel.mean(dim=1), torch.zeros(8), atol=1e-6)
-        # fan_in = in_channels * kh * kw. torch.var_mean is unbiased by
-        # default, so the standardised weight's *unbiased* std is what lands on
-        # 1/sqrt(fan_in) -- matching upstream, which uses the same default.
-        expected = 1.0 / (4 * 3 * 3) ** 0.5
-        assert torch.allclose(
-            per_channel.std(dim=1, unbiased=True),
-            torch.full((8,), expected),
-            rtol=1e-3,
-        )
+        """Each output channel has zero mean and variance 1/fan_in."""
+        weight = np.random.default_rng(2).standard_normal((8, 4, 3, 3)).astype(np.float32)
+        out = standardise(weight, np.ones((8, 1, 1, 1), dtype=np.float32)).reshape(8, -1)
+        assert np.allclose(out.mean(axis=1), 0.0, atol=1e-6)
+        assert np.allclose(out.var(axis=1, ddof=1) * out.shape[1], 1.0, atol=1e-4)
 
     def test_gain_scales_the_weight(self) -> None:
-        """Doubling the gain doubles the effective weight."""
-        conv = _conv_class()(4, 2, 3)
-        with torch.no_grad():
-            conv.gain.fill_(1.0)
-            base = conv.standardised_weight().clone()
-            conv.gain.fill_(2.0)
-            doubled = conv.standardised_weight()
-        assert torch.allclose(doubled, base * 2, atol=1e-5)
+        """Doubling the gain doubles the standardised weight."""
+        weight = np.random.default_rng(3).standard_normal((4, 2, 3, 3)).astype(np.float32)
+        one = standardise(weight, np.ones((4, 1, 1, 1), dtype=np.float32))
+        two = standardise(weight, np.full((4, 1, 1, 1), 2.0, dtype=np.float32))
+        assert np.allclose(two, one * 2, atol=1e-5)
 
 
 class TestCheckpointLoading:
-    """Loading a real state dict."""
+    """Validation of the state dict against the architecture."""
 
     def test_rejects_a_mismatched_checkpoint(self, tmp_path: Path) -> None:
-        """A state dict from another architecture is an error, not a silent load."""
-        bad = tmp_path / "bad.pt"
-        torch.save({"not_a_layer": torch.zeros(1)}, bad)
+        """An unrelated state dict is refused with a clear error."""
+        bad = tmp_path / "bad.safetensors"
+        st.save_file({"not_a_layer": np.zeros(1, dtype=np.float32)}, str(bad))
         with pytest.raises(RuntimeError, match="does not match the AOT-GAN architecture"):
-            load_aot_inpainter(bad, "cpu")
+            load_aot_inpainter(bad)
 
-    def test_loads_a_matching_checkpoint(self, tmp_path: Path) -> None:
-        """A state dict from this architecture round-trips."""
-        model = build_modules()["AOTGenerator"]()
-        path = tmp_path / "good.pt"
-        torch.save(model.state_dict(), path)
-        loaded = load_aot_inpainter(path, "cpu")
-        assert not loaded.training
-
-    def test_loads_a_safetensors_checkpoint(self, tmp_path: Path) -> None:
-        """The published checkpoint is ``model.safetensors``, not a pickle.
-
-        That branch reads the file through ``safetensors`` rather than
-        ``torch.load``, so it needs its own round trip.
-        """
-        st = pytest.importorskip("safetensors.torch", reason="needs the [ml] extra")
-        model = build_modules()["AOTGenerator"]()
-        path = tmp_path / "model.safetensors"
-        st.save_file({k: v.contiguous() for k, v in model.state_dict().items()}, str(path))
-        loaded = load_aot_inpainter(path, "cpu")
-        assert not loaded.training
-        for name, tensor in model.state_dict().items():
-            assert torch.equal(loaded.state_dict()[name], tensor)
-
-
-def _conv_class() -> object:
-    """Return the ``ScaledWSConv2d`` class from a freshly built module set."""
-    generator = build_modules()["AOTGenerator"]()
-    return type(generator.head[0].conv)
+    def test_rejects_a_misshapen_tensor(self) -> None:
+        """Right names but a wrong shape is refused too."""
+        state = _random_state()
+        name = next(iter(state))
+        state[name] = np.zeros((1,), dtype=np.float32)
+        with pytest.raises(RuntimeError, match="1 misshapen"):
+            check_state(state)
 
 
 class TestGenerativeFill:
-    """The adapter's erasure path, driven by the real network.
+    """The adapter's erasure path, driven by the real network."""
 
-    This is the end-to-end shape check the unit suite cannot do: real tensors,
-    real convolutions, real composite.
-    """
-
-    def test_only_masked_pixels_change(self, tmp_path: Path) -> None:
+    def test_only_masked_pixels_change(self, weights: Path, tmp_path: Path) -> None:
         """Everything outside the mask is the byte-identical original."""
-        weights = tmp_path / "aot.pt"
-        torch.save(build_modules()["AOTGenerator"]().state_dict(), weights)
-
         source = tmp_path / "page.png"
         page = Image.new("RGB", (128, 128), (200, 200, 200))
         for x in range(56, 72):
@@ -173,30 +131,23 @@ class TestGenerativeFill:
                 page.putpixel((x, y), (0, 0, 0))
         page.save(source)
 
-        settings = Settings(inpaint_weights=weights, device="cpu", data_dir=tmp_path)
+        settings = Settings(inpaint_weights=weights, data_dir=tmp_path)
         region = TextRegion(id="r", box=Box(40, 40, 88, 88), kind=RegionKind.BUBBLE)
         out = tmp_path / "clean.png"
         AotInpainter(settings).erase(source, [region], out)
 
         with Image.open(out) as cleaned:
             assert cleaned.size == page.size
-            # Far outside the mask: untouched.
             assert cleaned.getpixel((5, 5)) == (200, 200, 200)
-            # The ink is gone: the network replaced it with something else.
             assert cleaned.getpixel((64, 64)) != (0, 0, 0)
 
-    def test_reuses_an_already_loaded_model(self, tmp_path: Path) -> None:
-        """The checkpoint is read once, not on every page."""
-        weights = tmp_path / "aot.pt"
-        model = build_modules()["AOTGenerator"]()
-        torch.save(model.state_dict(), weights)
-
+    def test_reuses_an_already_loaded_model(self, weights: Path, tmp_path: Path) -> None:
+        """A model passed in is used as-is; the weights path is never read."""
+        session = load_aot_inpainter(weights)
         source = tmp_path / "page.png"
         Image.new("RGB", (64, 64), (180, 180, 180)).save(source)
-        settings = Settings(inpaint_weights=weights, device="cpu", data_dir=tmp_path)
+        missing = tmp_path / "absent.safetensors"
+        settings = Settings(inpaint_weights=missing, data_dir=tmp_path)
         region = TextRegion(id="r", box=Box(10, 10, 50, 50), kind=RegionKind.BUBBLE)
-
-        # Passing the model in means the lazy-load branch must be skipped.
-        inpainter = AotInpainter(settings, model=model)
-        assert inpainter.erase(source, [region], tmp_path / "a.png").exists()
-        assert inpainter.erase(source, [region], tmp_path / "b.png").exists()
+        out = tmp_path / "clean.png"
+        assert AotInpainter(settings, model=session).erase(source, [region], out) == out

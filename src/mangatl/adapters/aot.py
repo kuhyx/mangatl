@@ -1,294 +1,260 @@
-"""AOT-GAN inpainting generator.
+"""AOT-GAN inpainting generator, built as an ONNX graph and run on onnxruntime.
 
 A port of the generator from ``zyddnys/manga-image-translator`` (GPL-3.0,
 compatible with this project's AGPL-3.0-or-later), matching the checkpoint
 published as ``mayocream/aot-inpainting`` (MIT). That checkpoint ships a raw
 ``model.safetensors`` state dict and no code, so the network has to exist here
-for the weights to be loadable at all.
+for the weights to be usable at all.
 
 The design is AOT-GAN (Zeng et al., "Aggregated Contextual Transformations for
 High-Resolution Image Inpainting"): an encoder, ten aggregated-contextual-
 transformation blocks that fuse four dilation rates, and a decoder. Every
-convolution is a *gated* convolution built on scaled weight standardisation, so
-each layer carries a ``gain`` alongside its weight.
+encoder/decoder convolution is a *gated* convolution built on scaled weight
+standardisation, so each carries a ``gain`` alongside its weight.
 
-``torch`` is imported lazily by the caller, never at module scope, so importing
-:mod:`mangatl.adapters` still costs nothing on a machine without the ``[ml]``
-extra. Everything here is constructed only from inside
-:func:`load_aot_inpainter`.
+No torch: the state dict is read with ``safetensors.numpy``, the weight
+standardisation is folded into the weights once in numpy, and the network is
+emitted as an ONNX graph with ``onnx.helper`` and executed by onnxruntime's
+CPU (MLAS) kernels. Everything heavy is imported lazily by the caller.
 """
 
 from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any
 
-from mangatl.adapters import require
+from mangatl.adapters import cpu_session, require
 
 if TYPE_CHECKING:
+    from collections.abc import Mapping
     from pathlib import Path
 
-# The published checkpoint's fixed hyper-parameters. They are not configurable:
-# these are the shapes the weights were trained with.
+# The published checkpoint's fixed hyper-parameters: the shapes it was trained with.
 BASE_CHANNELS = 32
 NUM_BLOCKS = 10
 DILATION_RATES = (2, 4, 8, 16)
 PAD_MULTIPLE = 8
-DEFAULT_MAX_SIDE = 1024
 WS_EPS = 1e-4
 GATE_SCALE = 1.8
 LAYER_NORM_SCALE = 5.0
 # relu(x) * this keeps the variance stable in a normaliser-free net.
 RELU_NF_GAIN = 1.7139588594436646
+OPSET = 17
+# (prefix, in, out, kernel, stride, transposed) for every gated layer, in order.
+_B = BASE_CHANNELS
+GATED_LAYERS = (
+    ("head.0", 4, _B, 3, 1, False),
+    ("head.2", _B, _B * 2, 4, 2, False),
+    ("head.4", _B * 2, _B * 4, 4, 2, False),
+    ("tail.0", _B * 4, _B * 4, 3, 1, False),
+    ("tail.2", _B * 4, _B * 4, 3, 1, False),
+    ("tail.4", _B * 4, _B * 2, 4, 2, True),
+    ("tail.6", _B * 2, _B, 4, 2, True),
+    ("tail.8", _B, 3, 3, 1, False),
+)
 
 
-def build_modules() -> dict[str, Any]:
-    """Define the network against a torch imported at call time.
+def expected_shapes() -> dict[str, tuple[int, ...]]:
+    """Return every tensor name the checkpoint must hold, with its shape."""
+    shapes: dict[str, tuple[int, ...]] = {}
+    for prefix, cin, cout, kernel, _stride, transposed in GATED_LAYERS:
+        weight = (cin, cout, kernel, kernel) if transposed else (cout, cin, kernel, kernel)
+        for branch in ("conv", "conv_gate"):
+            shapes[f"{prefix}.{branch}.weight"] = weight
+            shapes[f"{prefix}.{branch}.bias"] = (cout,)
+            shapes[f"{prefix}.{branch}.gain"] = (weight[0], 1, 1, 1)
+    dim = _B * 4
+    for block in range(NUM_BLOCKS):
+        for index in range(len(DILATION_RATES)):
+            shapes[f"body_conv.{block}.block{index:02d}.1.weight"] = (
+                dim // len(DILATION_RATES),
+                dim,
+                3,
+                3,
+            )
+            shapes[f"body_conv.{block}.block{index:02d}.1.bias"] = (dim // len(DILATION_RATES),)
+        for name in ("fuse", "gate"):
+            shapes[f"body_conv.{block}.{name}.1.weight"] = (dim, dim, 3, 3)
+            shapes[f"body_conv.{block}.{name}.1.bias"] = (dim,)
+    return shapes
 
-    Returns:
-        A mapping of class name to class object.
 
-    Building the classes inside a function is what keeps ``torch`` out of the
-    import graph: :class:`torch.nn.Module` cannot be subclassed at module scope
-    without importing torch there.
+def standardise(weight: Any, gain: Any) -> Any:
+    """Apply scaled weight standardisation, as the checkpoint's convs do at runtime.
+
+    Each leading-dim slice is centred and scaled by ``1/sqrt(var * fan_in)``
+    (unbiased variance, as ``torch.var_mean``), then multiplied by ``gain``.
+    For a transposed conv the leading dim is the *input* channel, matching
+    the ``gain`` shape the checkpoint carries.
     """
-    torch = require("torch")
-    nn = torch.nn
-    functional = torch.nn.functional
-
-    class ScaledWSConv2d(nn.Conv2d):  # type: ignore[misc, name-defined]
-        """Conv2d with scaled weight standardisation.
-
-        The weight is centred and rescaled per output channel before use, then
-        multiplied by a learned ``gain``. This is the NFNet formulation and it
-        is why every conv in the checkpoint has a ``gain`` tensor.
-        """
-
-        def __init__(self, *args: Any, **kwargs: Any) -> None:
-            """Add the per-output-channel gain."""
-            super().__init__(*args, **kwargs)
-            self.gain = nn.Parameter(torch.ones(self.out_channels, 1, 1, 1))
-
-        def standardised_weight(self) -> Any:
-            """Return the centred, rescaled, gained weight."""
-            var, mean = torch.var_mean(self.weight, dim=(1, 2, 3), keepdim=True)
-            fan_in = torch.prod(torch.tensor(self.weight.shape[1:], device=self.weight.device))
-            scale = torch.rsqrt(torch.clamp(var * fan_in, min=WS_EPS)) * self.gain
-            return self.weight * scale - (mean * scale)
-
-        def forward(self, x: Any) -> Any:
-            """Convolve with the standardised weight."""
-            return functional.conv2d(
-                x,
-                self.standardised_weight(),
-                self.bias,
-                self.stride,
-                self.padding,
-                self.dilation,
-                self.groups,
-            )
-
-    class ScaledWSTransposeConv2d(nn.ConvTranspose2d):  # type: ignore[misc, name-defined]
-        """ConvTranspose2d with the same standardisation.
-
-        Note the gain is sized by ``in_channels``: a transposed convolution's
-        weight is ``(in, out, kh, kw)``, so the leading dim is the input.
-        """
-
-        def __init__(self, *args: Any, **kwargs: Any) -> None:
-            """Add the per-input-channel gain."""
-            super().__init__(*args, **kwargs)
-            self.gain = nn.Parameter(torch.ones(self.in_channels, 1, 1, 1))
-
-        def standardised_weight(self) -> Any:
-            """Return the centred, rescaled, gained weight."""
-            var, mean = torch.var_mean(self.weight, dim=(1, 2, 3), keepdim=True)
-            fan_in = torch.prod(torch.tensor(self.weight.shape[1:], device=self.weight.device))
-            scale = torch.rsqrt(torch.clamp(var * fan_in, min=WS_EPS)) * self.gain
-            return self.weight * scale - (mean * scale)
-
-        def forward(self, x: Any, output_size: Any = None) -> Any:
-            """Deconvolve with the standardised weight."""
-            del output_size
-            return functional.conv_transpose2d(
-                x,
-                self.standardised_weight(),
-                self.bias,
-                self.stride,
-                self.padding,
-                self.output_padding,
-                self.groups,
-                self.dilation,
-            )
-
-    class GatedWSConvPadded(nn.Module):  # type: ignore[misc, name-defined]
-        """Reflection-padded gated convolution."""
-
-        def __init__(
-            self, in_ch: int, out_ch: int, kernel: int, stride: int = 1, dilation: int = 1
-        ) -> None:
-            """Build the signal and gate branches."""
-            super().__init__()
-            padding = ((kernel - 1) * dilation) // 2
-            self.pad = nn.ReflectionPad2d(padding)
-            self.conv = ScaledWSConv2d(in_ch, out_ch, kernel, stride=stride, dilation=dilation)
-            self.conv_gate = ScaledWSConv2d(in_ch, out_ch, kernel, stride=stride, dilation=dilation)
-
-        def forward(self, x: Any) -> Any:
-            """Multiply the signal by its sigmoid gate."""
-            padded = self.pad(x)
-            return self.conv(padded) * torch.sigmoid(self.conv_gate(padded)) * GATE_SCALE
-
-    class GatedWSTransposeConvPadded(nn.Module):  # type: ignore[misc, name-defined]
-        """Gated transposed convolution used by the decoder."""
-
-        def __init__(self, in_ch: int, out_ch: int, kernel: int, stride: int = 1) -> None:
-            """Build the signal and gate branches."""
-            super().__init__()
-            padding = (kernel - 1) // 2
-            self.conv = ScaledWSTransposeConv2d(
-                in_ch, out_ch, kernel, stride=stride, padding=padding
-            )
-            self.conv_gate = ScaledWSTransposeConv2d(
-                in_ch, out_ch, kernel, stride=stride, padding=padding
-            )
-
-        def forward(self, x: Any) -> Any:
-            """Multiply the signal by its sigmoid gate."""
-            return self.conv(x) * torch.sigmoid(self.conv_gate(x)) * GATE_SCALE
-
-    class ReluNf(nn.Module):  # type: ignore[misc, name-defined]
-        """ReLU rescaled to preserve variance.
-
-        The encoder and decoder are normaliser-free: there is no batch norm to
-        restore the variance a ReLU removes, so the activation itself carries
-        the compensating gain. Substituting a plain ``nn.ReLU`` here loads the
-        same weights and silently produces a near-constant image, because the
-        signal is attenuated once per activation through eight of them.
-        """
-
-        def forward(self, x: Any) -> Any:
-            """Apply the scaled rectifier."""
-            return functional.relu(x) * RELU_NF_GAIN
-
-    def spatial_norm(feat: Any) -> Any:
-        """Normalise per-sample over spatial dims, then rescale.
-
-        This is the ``my_layer_norm`` of the original: standardise, map to
-        roughly ``[-1, 1]``, then amplify before the sigmoid so the gate
-        saturates.
-        """
-        mean = feat.mean(dim=(2, 3), keepdim=True)
-        std = feat.std(dim=(2, 3), keepdim=True) + 1e-9
-        return LAYER_NORM_SCALE * (2 * (feat - mean) / std - 1)
-
-    class AOTBlock(nn.Module):  # type: ignore[misc, name-defined]
-        """Aggregated contextual transformation block.
-
-        Four parallel dilated branches see the region at different scales; their
-        concatenation is fused, and a separately-gated mask decides per pixel
-        how much of the transformation to keep.
-        """
-
-        def __init__(self, dim: int, rates: tuple[int, ...]) -> None:
-            """Build one block."""
-            super().__init__()
-            self.rates = rates
-            # These are plain convolutions, not scaled-WS ones: the checkpoint
-            # carries no `gain` for the branch, fuse or gate layers.
-            for index, rate in enumerate(rates):
-                branch = nn.Sequential(
-                    nn.ReflectionPad2d(rate),
-                    nn.Conv2d(dim, dim // len(rates), 3, dilation=rate),
-                    nn.ReLU(inplace=True),
-                )
-                self.add_module(f"block{index:02d}", branch)
-            self.fuse = nn.Sequential(nn.ReflectionPad2d(1), nn.Conv2d(dim, dim, 3, dilation=1))
-            self.gate = nn.Sequential(nn.ReflectionPad2d(1), nn.Conv2d(dim, dim, 3, dilation=1))
-
-        def forward(self, x: Any) -> Any:
-            """Aggregate the dilated branches and blend by the learned mask."""
-            branches = [getattr(self, f"block{index:02d}")(x) for index in range(len(self.rates))]
-            out = self.fuse(torch.cat(branches, dim=1))
-            mask = torch.sigmoid(spatial_norm(self.gate(x)))
-            return x * (1 - mask) + out * mask
-
-    class AOTGenerator(nn.Module):  # type: ignore[misc, name-defined]
-        """The full generator: encode, transform, decode."""
-
-        def __init__(self, base: int = BASE_CHANNELS) -> None:
-            """Build the generator at the checkpoint's channel widths."""
-            super().__init__()
-            self.head = nn.Sequential(
-                GatedWSConvPadded(4, base, 3, stride=1),
-                ReluNf(),
-                GatedWSConvPadded(base, base * 2, 4, stride=2),
-                ReluNf(),
-                GatedWSConvPadded(base * 2, base * 4, 4, stride=2),
-            )
-            self.body_conv = nn.Sequential(
-                *[AOTBlock(base * 4, DILATION_RATES) for _ in range(NUM_BLOCKS)]
-            )
-            self.tail = nn.Sequential(
-                GatedWSConvPadded(base * 4, base * 4, 3, 1),
-                ReluNf(),
-                GatedWSConvPadded(base * 4, base * 4, 3, 1),
-                ReluNf(),
-                GatedWSTransposeConvPadded(base * 4, base * 2, 4, 2),
-                ReluNf(),
-                GatedWSTransposeConvPadded(base * 2, base, 4, 2),
-                ReluNf(),
-                GatedWSConvPadded(base, 3, 3, 1),
-            )
-
-        def forward(self, img: Any, mask: Any) -> Any:
-            """Inpaint ``img`` where ``mask`` is 1.
-
-            Args:
-                img: Image in ``[-1, 1]``, shape ``(N, 3, H, W)``.
-                mask: Hole mask in ``{0, 1}``, shape ``(N, 1, H, W)``.
-
-            Returns:
-                The generated image, clipped to ``[-1, 1]``.
-            """
-            x = self.head(torch.cat([mask, img], dim=1))
-            x = self.body_conv(x)
-            return torch.clip(self.tail(x), -1.0, 1.0)
-
-    return {"AOTGenerator": AOTGenerator, "ScaledWSConv2d": ScaledWSConv2d}
+    np = require("numpy")
+    flat = weight.reshape(weight.shape[0], -1).astype(np.float32)
+    mean = flat.mean(axis=1, keepdims=True)
+    var = flat.var(axis=1, ddof=1, keepdims=True)
+    scale = 1.0 / np.sqrt(np.maximum(var * flat.shape[1], WS_EPS)) * gain.reshape(-1, 1)
+    return (flat * scale - mean * scale).reshape(weight.shape).astype(np.float32)
 
 
-def load_aot_inpainter(weights: Path, device: str = "cpu") -> Any:
-    """Build the generator and load a checkpoint into it.
+def check_state(state: Mapping[str, Any]) -> None:
+    """Raise if ``state`` does not match the architecture exactly.
+
+    Raises:
+        RuntimeError: On a missing, unexpected or wrongly-shaped tensor.
+    """
+    expected = expected_shapes()
+    missing = sorted(set(expected) - set(state))
+    unexpected = sorted(set(state) - set(expected))
+    misshapen = sorted(
+        k for k in set(expected) & set(state) if tuple(state[k].shape) != expected[k]
+    )
+    if missing or unexpected or misshapen:
+        msg = (
+            f"checkpoint does not match the AOT-GAN architecture: {len(missing)} missing, "
+            f"{len(unexpected)} unexpected, {len(misshapen)} misshapen tensors (first missing: "
+            f"{missing[:3]}, first unexpected: {unexpected[:3]}, first misshapen: {misshapen[:3]})"
+        )
+        raise RuntimeError(msg)
+
+
+class _Graph:
+    """Accumulates ONNX nodes and initialisers with unique names."""
+
+    def __init__(self) -> None:
+        self.onnx = require("onnx", extra="ml")
+        self.np = require("numpy")
+        self.nodes: list[Any] = []
+        self.inits: list[Any] = []
+        self._count = 0
+
+    def name(self, hint: str) -> str:
+        self._count += 1
+        return f"{hint}_{self._count}"
+
+    def const(self, value: Any, hint: str = "c") -> str:
+        name = self.name(hint)
+        array = self.np.asarray(value)
+        array = array.astype(self.np.int64 if array.dtype.kind == "i" else self.np.float32)
+        self.inits.append(self.onnx.numpy_helper.from_array(array, name))
+        return name
+
+    def op(self, op_type: str, *inputs: str, **attrs: Any) -> str:
+        out = self.name(op_type.lower())
+        self.nodes.append(self.onnx.helper.make_node(op_type, list(inputs), [out], **attrs))
+        return out
+
+    def reflect(self, x: str, pad: int) -> str:
+        return self.op("Pad", x, self.const([0, 0, pad, pad, 0, 0, pad, pad]), mode="reflect")
+
+    def scale(self, x: str, factor: float) -> str:
+        return self.op("Mul", x, self.const(factor))
+
+
+def _gated(g: _Graph, state: Mapping[str, Any], layer: tuple[Any, ...], x: str) -> str:
+    """Emit one gated (transposed) conv: ``conv(x) * sigmoid(gate(x)) * 1.8``."""
+    prefix, _cin, _cout, kernel, stride, transposed = layer
+    outs = []
+    if not transposed:
+        x = g.reflect(x, (kernel - 1) // 2)
+    for branch in ("conv", "conv_gate"):
+        w = g.const(
+            standardise(state[f"{prefix}.{branch}.weight"], state[f"{prefix}.{branch}.gain"])
+        )
+        b = g.const(state[f"{prefix}.{branch}.bias"])
+        if transposed:
+            pad = (kernel - 1) // 2
+            outs.append(g.op("ConvTranspose", x, w, b, strides=[stride] * 2, pads=[pad] * 4))
+        else:
+            outs.append(g.op("Conv", x, w, b, strides=[stride] * 2))
+    return g.scale(g.op("Mul", outs[0], g.op("Sigmoid", outs[1])), GATE_SCALE)
+
+
+def _relu_nf(g: _Graph, x: str) -> str:
+    return g.scale(g.op("Relu", x), RELU_NF_GAIN)
+
+
+def _conv(g: _Graph, state: Mapping[str, Any], prefix: str, x: str, dilation: int) -> str:
+    w, b = g.const(state[f"{prefix}.weight"]), g.const(state[f"{prefix}.bias"])
+    return g.op("Conv", g.reflect(x, dilation), w, b, dilations=[dilation] * 2)
+
+
+def _spatial_norm(g: _Graph, x: str) -> str:
+    """``5 * (2 * (x - mean) / std - 1)`` per channel, std unbiased (``torch.std``)."""
+    mean = g.op("ReduceMean", x, axes=[2, 3], keepdims=1)
+    centred = g.op("Sub", x, mean)
+    biased = g.op("ReduceMean", g.op("Mul", centred, centred), axes=[2, 3], keepdims=1)
+    hw = g.op("Slice", g.op("Shape", x), g.const([2]), g.const([4]))
+    count = g.op("Cast", g.op("ReduceProd", hw, keepdims=0), to=1)
+    unbias = g.op("Div", count, g.op("Sub", count, g.const(1.0)))
+    std = g.op("Add", g.op("Sqrt", g.op("Mul", biased, unbias)), g.const(1e-9))
+    normed = g.op("Sub", g.scale(g.op("Div", centred, std), 2.0), g.const(1.0))
+    return g.scale(normed, LAYER_NORM_SCALE)
+
+
+def _aot_block(g: _Graph, state: Mapping[str, Any], block: int, x: str) -> str:
+    prefix = f"body_conv.{block}"
+    branches = [
+        g.op("Relu", _conv(g, state, f"{prefix}.block{index:02d}.1", x, rate))
+        for index, rate in enumerate(DILATION_RATES)
+    ]
+    fused = _conv(g, state, f"{prefix}.fuse.1", g.op("Concat", *branches, axis=1), 1)
+    mask = g.op("Sigmoid", _spatial_norm(g, _conv(g, state, f"{prefix}.gate.1", x, 1)))
+    keep = g.op("Mul", x, g.op("Sub", g.const(1.0), mask))
+    return g.op("Add", keep, g.op("Mul", fused, mask))
+
+
+def build_aot_onnx(state: Mapping[str, Any]) -> bytes:
+    """Emit the generator as a serialised ONNX model.
 
     Args:
-        weights: Path to a ``.safetensors`` or ``.ckpt``/``.pt`` state dict.
-        device: Torch device string.
+        state: The checkpoint's state dict as numpy arrays.
 
     Returns:
-        The generator in eval mode on ``device``.
+        A model taking ``image`` ``(N, 3, H, W)`` in ``[-1, 1]`` (holes already
+        zeroed) and ``mask`` ``(N, 1, H, W)`` in ``{0, 1}``, returning
+        ``output`` clipped to ``[-1, 1]``.
+    """
+    check_state(state)
+    g = _Graph()
+    x = g.op("Concat", "mask", "image", axis=1)
+    for index, layer in enumerate(GATED_LAYERS[:3]):
+        x = _gated(g, state, layer, x)
+        x = _relu_nf(g, x) if index < 2 else x  # noqa: PLR2004 -- no activation after head.4
+    for block in range(NUM_BLOCKS):
+        x = _aot_block(g, state, block, x)
+    for layer in GATED_LAYERS[3:7]:
+        x = _relu_nf(g, _gated(g, state, layer, x))
+    x = _gated(g, state, GATED_LAYERS[7], x)
+    g.nodes.append(g.onnx.helper.make_node("Clip", [x, g.const(-1.0), g.const(1.0)], ["output"]))
+    helper, tp = g.onnx.helper, g.onnx.TensorProto
+    graph = helper.make_graph(
+        g.nodes,
+        "aot_generator",
+        [
+            helper.make_tensor_value_info("image", tp.FLOAT, ["N", 3, "H", "W"]),
+            helper.make_tensor_value_info("mask", tp.FLOAT, ["N", 1, "H", "W"]),
+        ],
+        [helper.make_tensor_value_info("output", tp.FLOAT, ["N", 3, "H", "W"])],
+        initializer=g.inits,
+    )
+    model = helper.make_model(graph, opset_imports=[helper.make_opsetid("", OPSET)])
+    model.ir_version = 8
+    g.onnx.checker.check_model(model)
+    return bytes(model.SerializeToString())
+
+
+def load_aot_inpainter(weights: Path) -> Any:
+    """Load the generator as an onnxruntime session.
+
+    Args:
+        weights: A ``.safetensors`` state dict (converted in memory) or an
+            already-converted ``.onnx`` model.
+
+    Returns:
+        An ``onnxruntime.InferenceSession`` on the CPU provider.
 
     Raises:
         RuntimeError: If the checkpoint does not match the architecture.
     """
-    torch = require("torch")
-    model = build_modules()["AOTGenerator"]()
-
-    if weights.suffix == ".safetensors":
-        safetensors = require("safetensors.torch", extra="ml")
-        state = safetensors.load_file(str(weights))
-    else:
-        state = torch.load(str(weights), map_location="cpu", weights_only=True)
-        state = state.get("model", state)
-
-    missing, unexpected = model.load_state_dict(state, strict=False)
-    if missing or unexpected:
-        msg = (
-            f"checkpoint does not match the AOT-GAN architecture: "
-            f"{len(missing)} missing, {len(unexpected)} unexpected tensors "
-            f"(first missing: {list(missing)[:3]}, first unexpected: {list(unexpected)[:3]})"
-        )
-        raise RuntimeError(msg)
-
-    model.eval()
-    model.to(device)
-    return model
+    if weights.suffix == ".onnx":
+        return cpu_session(str(weights))
+    state = require("safetensors.numpy", extra="ml").load_file(str(weights))
+    return cpu_session(build_aot_onnx(state))
