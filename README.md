@@ -1,63 +1,80 @@
-# mangatl
+# The `mangatl` tool turns Japanese manga into English
 
-Fully local, FOSS Japanese → English manga translation. Drop a page in a
-browser window, get a typeset English page back. Nothing leaves the machine.
+`mangatl` does Japanese → English manga translation, all local and all FOSS.
+You drop a page in a browser window.
+You get back an English page with the text set in place.
+No data leaves the box.
 
-Built for an Arch Linux box with an NVIDIA RTX 3090. Translation quality is
-the primary design goal; throughput is secondary.
+We built it for an Arch Linux box with an NVIDIA RTX 3090.
+The design puts the best translation first.
+It puts speed in the back seat.
 
-## Why not just use LibreTranslate
+## LibreTranslate does not do the job well
 
-You can, and it is wired in as a fallback. But Argos/LibreTranslate is a
-general-web NMT model, and generic ja→en models fall over on the register
-manga actually uses: dropped subjects, dropped pronouns, heavy context
-dependence, honorifics, and clipped spoken forms. Published numbers on
-subtitle-style colloquial Japanese put generic models around 8 BLEU against
-~18 for an in-domain model — and that gap is *understated*, because BLEU
-itself misranks manga translation (the OpenMantra work found the system
-humans preferred scored lower BLEU than the one they didn't).
+You can use LibreTranslate, and the tool calls it as a fall-back.
+But Argos and LibreTranslate use a broad NMT model for the whole web.
+Broad `ja→en` models fail to grasp the way that manga speaks.
+Manga drops the subject and drops pronouns.
+Each line needs the lines next to it for its sense.
+Manga has honorifics and clipped forms of speech.
+Some tests took loose Japanese speech from the text lines of films.
+On that text, broad models get about 8 BLEU.
+A model that knows this kind of text earns about 18 points of BLEU.
+That gap hides a much worse gap, since BLEU ranks manga translation wrong.
+The OpenMantra work found a strange case.
+Folks liked one tool best, but it scored a worse BLEU.
+But BLEU gave the best score to the tool that they liked less.
 
-What actually moves quality, in descending order of effect:
+These things lift the translation most, and the first one helps the most.
 
-1. **Whole-page translation with reading order.** Japanese resolves pronouns
-   and speaker gender from surrounding lines. Translating bubble-by-bubble
-   throws that away before the model ever sees it.
-2. **A local instruction-tuned LLM** rather than a dedicated NMT model.
-3. **A series glossary injected into every prompt**, plus a deterministic
-   post-check that re-asks for any line that ignored a term.
-4. **A second-pass self-critique** over the draft.
-5. **Round-trip QE** (back-translate, score with chrF) for final QC.
+1. **The tool turns a whole page in one go, in the right read order.**
+   In Japanese, the lines next to a line fix its pronouns.
+   They show if the one who speaks is a man or a girl too.
+   A bubble-by-bubble translation throws that out before the model sees it.
+2. **The tool asks a local LLM that its team tuned to take commands.**
+   It does not use a strict NMT model.
+3. **Each prompt gets the glossary of the series.**
+   A strict check takes the next turn.
+   It asks once more for each line that skipped a term.
+4. **The model does a second pass and grades its own draft.**
+5. **A round trip checks the final text (QE).**
+   It turns the text back to Japanese and scores the match with `chrF`.
 
-All five are implemented. The first four are on by default.
+The tool has all five.
+The first four do their work by default.
 
-## Quickstart
+## These steps get you on your way
 
 ```bash
-./scripts/install-arch.sh          # unattended: drivers, models, fonts, services
-./run.sh                           # start everything, wait, open the UI
+./scripts/install-arch.sh          # it sets up the drivers, models, fonts, and services with no help from you
+./run.sh                           # it starts all parts, waits, and shows the UI
 ```
 
-`run.sh stop` shuts it down again. That matters: `llama-server` pins ~10 GB of
-VRAM, so the services are installed but **not** enabled at login — you turn
-them on for a translating session and get the card back afterwards.
+`run.sh stop` shuts it all down.
+You need that step, since `llama-server` pins about 10 GB of VRAM.
+So the install adds the services but does **not** start them at sign in.
+You start them for a translation session.
+Once you stop them, you get the card back.
 
 ```bash
-./run.sh          # start both services and open http://127.0.0.1:8781
-./run.sh stop     # stop both, release the VRAM
-./run.sh status   # what is running, and how much VRAM it is holding
-./run.sh logs     # follow the LLM log
+./run.sh          # it starts both services and shows http://127.0.0.1:8781
+./run.sh stop     # it stops both and frees the VRAM
+./run.sh status   # it shows what runs and how much VRAM it holds
+./run.sh logs     # it tails the LLM log
 ```
 
-Headless, a whole chapter with context carried page to page:
+With no browser, it turns a whole chapter.
+It takes the sense of each page on to the next page.
 
 ```bash
 mangatl batch ~/scans/ch-01 --out ~/out/ch-01
 ```
 
-### Already running ollama?
+### You may run ollama on this box
 
-`llm_base_url` is just an OpenAI-compatible endpoint, so an existing ollama
-install works with no code change and skips the llama.cpp build entirely:
+`llm_base_url` takes any end point that speaks the OpenAI API.
+So an `ollama` install does the job with no change to the code.
+It skips the whole `llama.cpp` build too.
 
 ```bash
 export MANGATL_LLM_BASE_URL=http://127.0.0.1:11434/v1
@@ -65,18 +82,24 @@ export MANGATL_LLM_MODEL=qwen3:30b-a3b
 mangatl serve
 ```
 
-Verified end to end on an RTX 3090 with `qwen3:30b-a3b`: a 5-balloon page
-detected at ~0.95 confidence, OCR'd, translated in right-to-left reading
-order, erased and typeset in about 55 s including cold model load. A two-page
-`batch` with the critique pass on its default takes ~81 s.
+We checked the full path on an RTX 3090 with `qwen3:30b-a3b`.
+The page had 5 bubbles, and the tool found them at about 0.95 trust.
+It read them with OCR.
+It did the translation in the right-to-left read order.
+Then it wiped the old text and set the new text.
+All of that took about 55 seconds, with the first load of the model.
+A `batch` of two pages takes about 81 seconds, with the default grade pass on.
 
-The page-to-page context claim is observable in that run: page two's
-`駅に着いたよ` became "I got here early!" (the station comes from page one),
-and the subjectless `さっき電話したけど出なかった` became "I called *her* …
-but *she* didn't answer" — the referent survives the page boundary, which is
-the whole argument for whole-page translation with carried context.
+That run shows that the sense moves from page to page.
+On page two, the tool turned `駅に着いたよ` to `I got here early!`.
+The tool took the train stop from page one.
+The line `さっき電話したけど出なかった` has no subject.
+The tool turned it to `I called her … but she didn't answer`.
+So the tool kept track of "her" past the edge of the page.
+That fact makes the whole case for a whole-page translation.
+Such a translation keeps the sense from page to page.
 
-## Architecture
+## The tool runs each page through these stages
 
 ```
 upload → detect (YOLO seg) → reading order (RTL X/Y-cut) → OCR (manga-ocr)
@@ -84,54 +107,72 @@ upload → detect (YOLO seg) → reading order (RTL X/Y-cut) → OCR (manga-ocr)
        → inpaint (AOT-GAN) → typeset (auto-fit into inscribed rect) → PNG
 ```
 
-Every stage is a `Protocol` in `mangatl/ports.py`. The pipeline depends on
-the protocols, never on a concrete adapter, so backends swap without touching
-orchestration and the whole suite runs with zero ML dependencies installed.
+Each stage has a `Protocol` in `mangatl/ports.py`.
+The pipeline calls these protocols and never calls a real adapter.
+So you can swap a back end and keep the stage code.
+And the whole test suite runs its tests with no ML code in place.
 
-| Stage | Default | Licence | Notes |
-|---|---|---|---|
-| Detect | `kitsumed/yolov8m_seg-speech-bubble` (ONNX export) | GPL-3.0 (the export's metadata says Ultralytics AGPL-3.0) | returns masks, not just boxes; post-processing ported to numpy |
-| OCR | `mayocream/manga-ocr-onnx` (export of `kha-white/manga-ocr-base`) | Apache-2.0 | ~440 MB, vertical + furigana, multi-line in one pass; numpy beam search |
-| Translate | Qwen3-14B-Instruct via `llama-server` | Apache-2.0 | whole page + glossary + critique |
-| Inpaint | AOT-GAN (`mayocream/aot-inpainting`) | MIT | real generative inpainting; falls back to a polygon fill with no weights |
-| Typeset | Pillow + Comic Neue | OFL-1.1 | Wild Words and Blambot faces are **not** redistributable |
+These lines list the default for each stage, its licence, and notes.
 
-## Development
+- The **detect** stage runs `kitsumed/yolov8m_seg-speech-bubble` (an ONNX export) with `GPL-3.0`.
+  The data in the export gives Ultralytics `AGPL-3.0` as the licence.
+  It gives back masks, not just the box round each bubble.
+  We moved the code that cleans up what it gives back to `numpy`.
+- The **OCR** stage runs `mayocream/manga-ocr-onnx` with `Apache-2.0`.
+  That model makes an export of `kha-white/manga-ocr-base`.
+  It takes about 440 MB.
+  It reads text that runs down the page, and it reads furigana.
+  It reads text with more than one line in one pass.
+  It does its beam search in `numpy`.
+- The **translate** stage asks `Qwen3-14B-Instruct` through `llama-server`, with `Apache-2.0`.
+  It takes the whole page, the glossary, and the grade pass.
+- The **inpaint** stage runs AOT-GAN (`mayocream/aot-inpainting`) with MIT.
+  It does real inpaint work, and its model draws new art.
+  With no weights, it makes a plain fill of the shape.
+- The **typeset** stage runs Pillow and Comic Neue with `OFL-1.1`.
+  We may **not** share the Wild Words and Blambot fonts.
+
+## These checks guard the code
 
 ```bash
-make check      # ruff format --check, ruff check, mypy --strict, pytest
+make check      # it runs these tools: `ruff format --check`, `ruff check`, `mypy --strict`, `pytest`
 ```
 
-Quality gates, all enforced in CI:
+CI runs each of these gates.
 
-- `ruff` with `select = ["ALL"]` and five documented ignores, four of which
-  are ruff's own documented rule conflicts.
-- `mypy --strict` plus eight extra error codes strict does not imply.
-- `pytest --cov-branch --cov-fail-under=100`. **There is no
-  `pragma: no cover` escape hatch** — `exclude_lines` holds only
-  `if TYPE_CHECKING:` and `if __name__ == "__main__":`, neither of which is
-  executable code by definition.
-- A separate `integration` job installs the `[ml]` extra (onnxruntime on
-  CPU; no torch, so no Intel MKL and no NVIDIA wheels, which
-  `scripts/check_foss_ml.sh` enforces) and runs the AOT-GAN, detector and OCR
-  graphs against the *real* runtime, because a fake that is more capable
-  than the real object hides bugs — which is exactly how a Tensor with no
-  `__round__` shipped past a green suite. The 100% gate is applied to the
-  union of both runs, so neither half can quietly drop coverage:
+- `ruff` runs with `select = ["ALL"]` and skips five rules.
+  The docs say why we skip each one.
+  The `ruff` docs show that four of them clash with its own rules.
+- The gates run `mypy --strict` and eight more error codes that strict mode leaves out.
+- The gates run `pytest --cov-branch --cov-fail-under=100`.
+  **No `pragma: no cover` lets code slip out.**
+  `exclude_lines` holds only `if TYPE_CHECKING:` and `if __name__ == "__main__":`.
+  Those lines hold no code that runs, by their own kind.
+- A job of its own does the `integration` tests.
+  It installs the `[ml]` add-on, so `onnxruntime` runs its work on the CPU.
+  It has no `torch`, so it has no Intel MKL and no NVIDIA wheels.
+  `scripts/check_foss_ml.sh` checks that.
+  The job runs the AOT-GAN, OCR, and bubble models on the *real* runtime.
+  A fake that does more than the real thing hides bugs.
+  That fact let a Tensor with no `__round__` slip past a green suite.
+  The 100% gate joins both runs, so no half can drop coverage on its own.
 
   ```bash
   pip install -e '.[ml,dev]'
   pytest tests/integration --override-ini="testpaths=tests/integration"
   ```
 
-## Licence
+## The code has the AGPL licence
 
-AGPL-3.0-or-later, matching LibreTranslate and the GPL-licensed detection
-weights.
+The code has the `AGPL-3.0-or-later` licence.
+LibreTranslate and the GPL weights of the bubble model match that licence.
 
-## Scope note
+## This note sets the bounds of the tool
 
-This is a translation *tool* that runs on your machine and hosts nothing.
-Translating a work you do not hold rights to is infringement regardless of
-what produced the translation. Deliberately absent: any raw-source
-downloader, any bundled non-redistributable font, any hosted library.
+This tool does translation on your own box, and it hosts nothing.
+You break the law if you turn a work that is not yours.
+And it makes no odds which tool made the translation.
+We left out three things by choice.
+The tool has no way to grab raw scans.
+It ships no font that we may not share.
+It hosts no shelf of works.

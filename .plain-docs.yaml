@@ -1,0 +1,110 @@
+# Words for the plain-docs checker (~/src/utils/plain_docs). Each keeps one sense.
+lang: en
+terms:
+  manga:
+    means: A manga tells a tale in drawn frames, in the style of Japanese art.
+  translation:
+    forms: [translation, translations]
+    means: A translation puts the text of one tongue into an other tongue.
+  glossary:
+    means: The glossary of a series sets how the tool turns each name.
+  series:
+    means: A series holds the chapters of one manga.
+  chapter:
+    forms: [chapter, chapters]
+    means: A chapter holds a run of manga pages.
+  bubble:
+    forms: [bubble, bubbles]
+    means: A bubble holds the words that a drawn face speaks.
+  pronoun:
+    forms: [pronoun, pronouns]
+    means: A pronoun like she or he takes the place of a name.
+  honorific:
+    forms: [honorific, honorifics]
+    means: An honorific adds a mark of rank or praise to a name.
+  subject:
+    means: The subject of a line names the one who does the act.
+  inpaint:
+    means: The inpaint stage fills the spot where the old text sat with fresh art.
+  typeset:
+    means: The typeset stage draws the new text in the bubble.
+  pipeline:
+    means: The pipeline runs each stage in turn on a page.
+  protocol:
+    forms: [protocol, protocols, Protocol]
+    means: A protocol lists the calls that a stage must give.
+  adapter:
+    means: An adapter links a real back end to a protocol.
+  licence:
+    means: A licence states the terms on which you may use and share code.
+  integration:
+    means: The integration tests run the real models on the real runtime.
+  runtime:
+    means: The runtime runs a model file on the CPU.
+  final:
+    means: The final text holds the words that the last stage gives.
+  order:
+    means: The read order says which bubble you read first.
+  service:
+    forms: [service, services]
+    means: A service runs in the back and serves calls.
+  driver:
+    forms: [driver, drivers]
+    means: A driver lets the PC talk to the GPU.
+  export:
+    means: An export puts a model in a new file form.
+  stage:
+    forms: [stage, stages]
+    means: A stage does one step of the work on a page.
+  page:
+    forms: [page, pages]
+    means: A page holds one sheet of a manga chapter.
+  detect:
+    means: The detect stage finds each bubble on a page.
+  translate:
+    means: The translate stage turns the text of each bubble into English.
+names:
+  UI: The UI shows the tool in your browser.
+  English: The tool writes English.
+  Japanese: The tool reads Japanese.
+  FOSS: FOSS code lets all folks read, change, and share it.
+  NVIDIA: NVIDIA makes the GPU in this box.
+  RTX: The RTX 3090 GPU has 24 GB of VRAM.
+  GPU: The GPU runs the large models.
+  CPU: The CPU runs the code when no GPU helps.
+  VRAM: VRAM holds the data of the GPU.
+  RAM: RAM holds the data that the code needs now.
+  GB: A GB of RAM holds a lot of data.
+  MB: A MB holds less data than a GB.
+  LLM: An LLM writes text when you give it a prompt.
+  NMT: An NMT model does translation and nothing else.
+  OCR: OCR reads the text in an image.
+  ML: ML lets code learn from data.
+  BLEU: BLEU scores a translation by how close it comes to one made by hand.
+  chrF: The chrF score checks how close two texts match, mark by mark.
+  QE: QE checks the worth of a translation with no text to test it by.
+  LibreTranslate: LibreTranslate does translation on your own PC.
+  Argos: Argos gives LibreTranslate its models.
+  OpenMantra: OpenMantra holds a set of manga pages for tests of translation.
+  ONNX: An ONNX file holds a model that runs on lots of kinds of code.
+  YOLO: YOLO finds things in an image in one pass.
+  RTL: RTL means that the text runs from right to left.
+  Ultralytics: Ultralytics made the YOLO models.
+  Qwen3: Qwen3 gives us an LLM that runs on this box.
+  ollama: The ollama tool serves an LLM on your box.
+  OpenAI: OpenAI set the API shape that most LLM tools speak.
+  AOT: AOT GAN fills the old text spots with art.
+  GAN: AOT GAN fills the old text spots with art.
+  Pillow: Pillow draws text on an image in Python.
+  Comic: Comic Neue gives us a free font.
+  Neue: Comic Neue gives us a free font.
+  Blambot: Blambot makes fonts for comic art.
+  Intel: Intel makes CPUs.
+  MKL: MKL gives Intel CPUs fast math code.
+  Tensor: A Tensor holds a grid of math in a model.
+  AGPL: The AGPL licence makes each host share its code.
+  GPL: The GPL licence makes each one who ships the code share it.
+  MIT: The MIT licence lets you do what you want with the code.
+  OFL: The OFL licence lets you share a font.
+  Apache: The Apache licence lets you use and share code.
+  furigana: Furigana puts small signs next to hard Japanese words to show their sound.
