@@ -16,13 +16,11 @@ readonly MODELS="$PREFIX/models"
 readonly FONTS="$PREFIX/fonts"
 readonly VENV="$PREFIX/venv"
 readonly LLAMA_DIR="$PREFIX/llama.cpp"
-# CPU-only torch: PyPI's Linux torch pulls NVIDIA's proprietary CUDA wheels.
-readonly TORCH_INDEX="https://download.pytorch.org/whl/cpu"
 REPO_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 readonly REPO_DIR
 
 # Qwen3-14B at Q5_K_M: ~10 GB on a 24 GB card, leaving comfortable room for
-# manga-ocr, the detector and the inpainter to stay resident alongside it.
+# the OCR, detector and inpainter models to stay resident alongside it.
 readonly LLM_REPO="Qwen/Qwen3-14B-GGUF"
 readonly LLM_FILE="Qwen3-14B-Q5_K_M.gguf"
 
@@ -90,7 +88,6 @@ check_gpu() {
   if ! command -v nvidia-smi &>/dev/null; then
     warn "nvidia-smi not found. If you just installed the driver, REBOOT and re-run."
     warn "Continuing in CPU mode: usable, but a 14B model on CPU is unusably slow."
-    export MANGATL_DEVICE=cpu
     return
   fi
   nvidia-smi --query-gpu=name,memory.total,driver_version --format=csv,noheader
@@ -113,13 +110,11 @@ setup_venv() {
   source "$VENV/bin/activate"
   pip install --quiet --upgrade pip wheel
 
-  log "Installing CPU torch, then mangatl and its ML extras"
-  # torch first, from the CPU index only, so `.[ml]` finds it satisfied. Braces
-  # are load-bearing: "$REPO_DIR[ml]" would expand to the empty string.
-  pip install --quiet --index-url "$TORCH_INDEX" torch torchvision
+  log "Installing mangatl and its ML extras (onnxruntime, CPU only)"
+  # Braces are load-bearing: "$REPO_DIR[ml]" would expand to the empty string.
   pip install --quiet -e "${REPO_DIR}[ml]"
-  bash "$REPO_DIR/scripts/check_cpu_torch.sh" "$VENV/bin/python" \
-    || die "CUDA wheels in $VENV (an old CUDA venv?): move it aside, re-run"
+  bash "$REPO_DIR/scripts/check_foss_ml.sh" "$VENV/bin/python" \
+    || die "non-FOSS wheels in $VENV (an old torch venv?): move it aside, re-run"
   pip install --quiet huggingface_hub
 }
 
@@ -131,16 +126,14 @@ fetch_models() {
   # shellcheck disable=SC1091
   source "$VENV/bin/activate"
 
-  # manga-ocr caches itself on first use; warm it now so the first real page
-  # is not a five-minute download.
-  if [[ ! -d "$HOME/.cache/huggingface/hub/models--kha-white--manga-ocr-base" ]]; then
-    log "  manga-ocr (Apache-2.0, ~444 MB)"
-    python "$REPO_DIR/scripts/fetch_models.py" ocr
+  if [[ ! -f "$MODELS/manga-ocr/vocab.txt" ]]; then
+    log "  manga-ocr ONNX export (Apache-2.0, ~450 MB)"
+    python "$REPO_DIR/scripts/fetch_models.py" ocr "$MODELS"
   else
-    log "  manga-ocr already cached"
+    log "  manga-ocr already present"
   fi
 
-  if [[ ! -f "$MODELS/bubble-seg.pt" ]]; then
+  if [[ ! -f "$MODELS/bubble-seg.onnx" ]]; then
     log "  speech-bubble segmentation (GPL-3.0)"
     python "$REPO_DIR/scripts/fetch_models.py" detector "$MODELS"
   else
@@ -232,10 +225,10 @@ Wants=mangatl-llm.service
 Type=simple
 Environment=MANGATL_DATA_DIR=$PREFIX
 Environment=MANGATL_FONT_DIR=$FONTS
-Environment=MANGATL_DETECTOR_WEIGHTS=$MODELS/bubble-seg.pt
+Environment=MANGATL_DETECTOR_WEIGHTS=$MODELS/bubble-seg.onnx
+Environment=MANGATL_OCR_MODEL=$MODELS/manga-ocr
 Environment=MANGATL_LLM_BASE_URL=http://127.0.0.1:8081/v1
 Environment=MANGATL_LLM_MODEL=qwen3-14b-instruct
-Environment=MANGATL_DEVICE=${MANGATL_DEVICE:-cpu}
 ExecStart=$VENV/bin/mangatl serve --host 127.0.0.1 --port 8781
 Restart=on-failure
 RestartSec=5
@@ -253,7 +246,8 @@ verify() {
   log "Verifying installation"
   local ok=1
   [[ -f "$MODELS/$LLM_FILE" ]]      || { warn "missing LLM weights";      ok=0; }
-  [[ -f "$MODELS/bubble-seg.pt" ]]  || { warn "missing detector weights"; ok=0; }
+  [[ -f "$MODELS/bubble-seg.onnx" ]] || { warn "missing detector weights"; ok=0; }
+  [[ -f "$MODELS/manga-ocr/vocab.txt" ]] || { warn "missing OCR model"; ok=0; }
   compgen -G "$FONTS/*.ttf" >/dev/null || { warn "no fonts installed";    ok=0; }
   [[ -x "$VENV/bin/mangatl" ]]      || { warn "mangatl not on PATH";      ok=0; }
   [[ -x "$LLAMA_DIR/build/bin/llama-server" ]] || { warn "no llama-server"; ok=0; }

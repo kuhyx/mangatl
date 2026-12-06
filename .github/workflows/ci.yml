@@ -14,7 +14,7 @@ jobs:
           python-version: "3.15.2"
 
       # Deliberately does NOT install the [ml] extra. Every adapter imports
-      # torch/ultralytics/manga_ocr lazily, so the unit suite must pass with
+      # onnxruntime/numpy/cv2 lazily, so the unit suite must pass with
       # zero ML dependencies present. If that ever stops being true, this job
       # is what tells you.
       - name: Install
@@ -32,10 +32,10 @@ jobs:
         run: COVERAGE_FILE=.coverage.unit python -m pytest
 
   # The one job that installs the ML extra. The unit suite above fakes
-  # torch/ultralytics, which is fast but proves nothing about the real APIs --
-  # and twice now a green suite has shipped a broken app for exactly that
-  # reason (a Tensor with no __round__; discarded segmentation masks). This job
-  # runs the AOT-GAN generator against the genuine library.
+  # onnxruntime, which is fast but proves nothing about the real APIs -- and
+  # twice now a green suite has shipped a broken app for exactly that reason
+  # (a Tensor with no __round__; discarded segmentation masks). This job runs
+  # the inpainter, detector and OCR graphs on the genuine onnxruntime.
   integration:
     runs-on: ubuntu-latest
     steps:
@@ -44,15 +44,15 @@ jobs:
         with:
           python-version: "3.15.2"
 
-      - name: Install with the ML extra (CPU torch)
+      - name: Install with the ML extra (onnxruntime CPU)
         run: |
           python -m pip install --upgrade pip
-          pip install --extra-index-url https://download.pytorch.org/whl/cpu -e ".[ml,dev]"
+          pip install -e ".[ml,dev]"
 
-      - name: No proprietary CUDA wheels in the resolved set
-        run: bash scripts/check_cpu_torch.sh python
+      - name: No torch, MKL or NVIDIA wheels in the resolved set
+        run: bash scripts/check_foss_ml.sh python
 
-      - name: Integration tests against real torch
+      - name: Integration tests against real onnxruntime
         run: |
           COVERAGE_FILE=.coverage.integration python -m pytest tests/integration \
             --override-ini="testpaths=tests/integration" \

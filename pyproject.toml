@@ -91,19 +91,18 @@ ignore = [
 ]
 "src/mangatl/adapters/*" = [
   "PLC0415", # lazy imports are the deliberate design: no heavy dep at import time
-  # Pillow and torch objects cross these signatures. Neither ships usable stubs
+  # Pillow and numpy objects cross these signatures. Neither ships usable stubs
   # in this environment, so `Any` is the honest annotation rather than a dodge.
   "ANN401",
 ]
 "src/mangatl/adapters/aot.py" = [
   "PLC0415", # as above
-  # Every signature here takes or returns a torch.Tensor, and torch is not a
-  # declared dependency of the type-check environment, so `Any` is the only
-  # available annotation. Typing these as anything narrower would be a lie.
+  # Every signature here takes or returns numpy arrays or onnx nodes, and
+  # neither is a dependency of the type-check environment, so `Any` is the
+  # only available annotation. Typing these as anything narrower would be a lie.
   "ANN401",
-  # One function defines the whole network so that `torch.nn.Module` is only
-  # subclassed after torch has been imported. Splitting it would mean either a
-  # module-level torch import or passing every base class around by hand.
+  # The graph builder spells out the whole network in one place, mirroring
+  # the checkpoint's layer order; splitting it would scatter that order.
   "C901",
 ]
 "src/mangatl/cli.py" = [
@@ -164,9 +163,9 @@ disallow_untyped_defs = true
 
 # The ML extras ship no stubs and are not installed in CI by design: every
 # adapter imports them lazily so the suite runs without a GPU. This is the
-# narrowest possible waiver -- three named modules, import errors only.
+# narrowest possible waiver -- named modules, import errors only.
 [[tool.mypy.overrides]]
-module = ["ultralytics.*", "manga_ocr.*", "torch.*", "huggingface_hub.*"]
+module = ["onnxruntime.*", "onnx.*", "cv2.*", "safetensors.*", "huggingface_hub.*"]
 ignore_missing_imports = true
 
 # --------------------------------------------------------------------------
@@ -175,8 +174,8 @@ ignore_missing_imports = true
 [tool.pytest.ini_options]
 minversion = "8.0"
 # The integration suite needs the [ml] extra. It is collected by the default
-# run too, so wherever torch is installed the generative code is measured by
-# the same `pytest` invocation; its module-level importorskip("torch") makes it
+# run too, so wherever onnxruntime is installed the model code is measured by
+# the same `pytest` invocation; its module-level importorskip calls make it
 # skip cleanly everywhere else, so the default run stays dependency-free.
 testpaths = ["tests"]
 # `scripts/` is not a package; put it on the path so the shipped helper scripts
@@ -198,13 +197,13 @@ branch = true
 # `scripts/` is held to the same bar as the package: they are shipped code that
 # the installer and the benchmark harness actually run.
 source = ["src/mangatl", "scripts"]
-# `aot.py` and the generative half of `vision.py` need the [ml] extra (torch).
-# They are not omitted: the default `pytest --cov` run collects
-# `tests/integration`, which exercises them against the real torch wherever it
-# is installed, and the whole tree is measured in that one run. Without torch
-# those lines read as uncovered; that is the honest number, not a hidden one.
-# Rather than fake torch -- the very pattern that has twice shipped a green
-# suite with a broken app -- nothing is stubbed.
+# The ONNX model code (`aot.py`, `yolo_seg.py`, `manga_ocr_onnx.py`) needs the
+# [ml] extra (onnxruntime). It is not omitted: the default `pytest --cov` run
+# collects `tests/integration`, which exercises it against the real onnxruntime
+# wherever it is installed, and the whole tree is measured in that one run.
+# Without onnxruntime those lines read as uncovered; that is the honest number,
+# not a hidden one. Rather than fake onnxruntime -- the very pattern that has
+# twice shipped a green suite with a broken app -- nothing is stubbed.
 parallel = true
 relative_files = true
 

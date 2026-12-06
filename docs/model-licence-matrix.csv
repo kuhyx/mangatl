@@ -1,9 +1,9 @@
 component,option,repo_or_model,license,foss_clean,approx_size,vram_gb_3090,chosen,why
-detection,YOLOv8m-seg speech bubble,kitsumed/yolov8m_seg-speech-bubble,GPL-3.0,yes,~165 MB,0.5,DEFAULT,returns masks not just boxes so the typesetter can fit to the real balloon outline
+detection,YOLOv8m-seg speech bubble (ONNX),kitsumed/yolov8m_seg-speech-bubble model_dynamic.onnx,GPL-3.0 (ONNX metadata: Ultralytics AGPL-3.0),yes,~110 MB,0.5,DEFAULT,returns masks not just boxes so the typesetter can fit to the real balloon outline; runs on onnxruntime with no ultralytics or torch
 detection,comic-text-detector,dmMaze/comic-text-detector,GPL-3.0,yes,~60 MB,0.4,alternative,trained on ~13k anime/comic images; boxes + lines + masks in one model; used by BallonsTranslator and koharu
 detection,RT-DETR-v2 comic detector,ogkalu2/comic-translate,Apache-2.0,yes,~90 MB,0.6,alternative,trained on 11k mixed manga/webtoon/western; cleaner boxes on non-manga comics
 detection,DBNet / CRAFT,generic scene text,Apache-2.0 / MIT,yes,~50 MB,0.3,rejected,not manga-tuned; over-segments vertical text and fails on screentone and SFX
-ocr,manga-ocr,kha-white/manga-ocr-base,Apache-2.0,yes,444 MB,0.4,DEFAULT,purpose-built: vertical text furigana text-over-art decorative fonts multi-line in one forward pass
+ocr,manga-ocr (ONNX),mayocream/manga-ocr-onnx (export of kha-white/manga-ocr-base),Apache-2.0,yes,440 MB,0.4,DEFAULT,runs on onnxruntime with no torch or transformers; purpose-built: vertical text furigana text-over-art decorative fonts multi-line in one forward pass
 ocr,PaddleOCR-VL manga finetune,jzhang533/PaddleOCR-VL-For-Manga,Apache-2.0,yes,~2 GB,3.0,alternative,~70% full-sentence accuracy on Manga109-s crops vs 27% for base; far more VRAM than manga-ocr for similar output
 ocr,PaddleOCR v4/v5 Japanese,PaddlePaddle/PaddleOCR,Apache-2.0,yes,~15 MB,0.3,rejected,strong on horizontal document Japanese; weak on vertical balloon text
 ocr,Qwen2.5-VL / InternVL3 / GOT-OCR2,various,Apache-2.0 / MIT,yes,3-8 GB,6-16,rejected,excellent general OCR but overkill per bubble; use only if you want layout reasoning in the same model

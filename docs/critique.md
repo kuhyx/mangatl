@@ -32,10 +32,12 @@ Two more honest caveats on the coverage figure:
    proves nothing about whether the real `ultralytics` API actually looks
    like the fake. A YOLO API change ships a green suite and a broken app.
    The main CI job deliberately does not install the `[ml]` extra. That gap is
-   now partly closed: a second `integration` job installs CPU torch and
-   exercises the AOT-GAN generator against the real library, and the 100% gate
-   is applied to the *union* of both runs. `ultralytics` and `manga_ocr` are
-   still faked everywhere, so the hole is narrower, not gone.
+   now mostly closed: torch, `ultralytics` and `manga_ocr` are gone (torch
+   statically links Intel's proprietary MKL), every model runs as ONNX on
+   onnxruntime, and a second `integration` job runs the AOT-GAN, detector and
+   OCR graphs on the real runtime, with the 100% gate applied to the *union*
+   of both runs. Those tests use small synthetic graphs; parity with the old
+   torch stack was checked once by hand on real pages, not in CI.
 
    **This is no longer hypothetical — it happened on the very first real
    page.** The fake returned plain `float` coordinates; real ultralytics
