@@ -45,17 +45,14 @@ class Settings(BaseSettings):
     libretranslate_url: str = Field(default="http://127.0.0.1:5000")
     """Offline fallback only. Quality is materially worse than the LLM."""
 
-    detector_weights: Path = Field(default=DEFAULT_ROOT / "models" / "bubble-seg.pt")
-    """YOLO segmentation weights for balloon and text detection."""
+    detector_weights: Path = Field(default=DEFAULT_ROOT / "models" / "bubble-seg.onnx")
+    """YOLOv8-seg ONNX export for balloon and text detection."""
 
-    ocr_model: str = Field(default="kha-white/manga-ocr-base")
-    """Purpose-built Japanese manga OCR. Apache-2.0, ~444 MB."""
+    ocr_model: Path = Field(default=DEFAULT_ROOT / "models" / "manga-ocr")
+    """Directory holding manga-ocr's ONNX encoder, decoder and vocab. Apache-2.0."""
 
     inpaint_weights: Path = Field(default=DEFAULT_ROOT / "models" / "aot-inpainting.safetensors")
     """AOT-GAN weights. MIT-licensed conversion, unlike some LaMa checkpoints."""
-
-    device: str = Field(default="cpu")
-    """Torch device string. ``cpu``: the app ships CPU-only torch (no CUDA wheels)."""
 
     max_upload_bytes: int = Field(default=32 * 1024 * 1024, gt=0)
     """Reject oversized uploads before touching disk."""

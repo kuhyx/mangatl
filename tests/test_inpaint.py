@@ -8,7 +8,6 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-import pytest
 from PIL import Image, ImageDraw
 
 from mangatl.adapters.inpaint import (
@@ -22,6 +21,8 @@ from mangatl.domain.models import Box, RegionKind, TextRegion
 
 if TYPE_CHECKING:
     from pathlib import Path
+
+    import pytest
 
     from mangatl.config import Settings
 

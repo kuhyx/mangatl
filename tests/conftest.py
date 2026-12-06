@@ -22,9 +22,9 @@ def settings(tmp_path: Path) -> Settings:
     cfg = Settings(
         data_dir=tmp_path / "data",
         font_dir=tmp_path / "fonts",
-        detector_weights=tmp_path / "models" / "bubble.pt",
+        detector_weights=tmp_path / "models" / "bubble.onnx",
+        ocr_model=tmp_path / "models" / "manga-ocr",
         inpaint_weights=tmp_path / "models" / "aot.safetensors",
-        device="cpu",
     )
     cfg.ensure_dirs()
     return cfg

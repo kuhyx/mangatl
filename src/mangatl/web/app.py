@@ -139,7 +139,6 @@ def create_app(
             "status": "ok",
             "llm": config.llm_base_url,
             "model": config.llm_model,
-            "device": config.device,
             "critique_pass": config.critique_pass,
         }
 
