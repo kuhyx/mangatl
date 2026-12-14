@@ -58,6 +58,12 @@ dev = [
   "httpx2==2.18.0",
 ]
 
+# uv installs the `dev` group by default, so `uv sync --frozen` (what the board
+# runs in a fresh worktree) gets pytest-asyncio and the rest of the dev extra.
+# It points at the extra so the pins live in one place.
+[dependency-groups]
+dev = ["mangatl[dev]"]
+
 [project.scripts]
 mangatl = "mangatl.cli:main"
 
