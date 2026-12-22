@@ -12,7 +12,9 @@ from typing import Any
 WORK_SIDE = 600
 """Long side the page is scaled to before searching."""
 LIGHT = 200
-"""Luminance from which a pixel counts as balloon paper."""
+"""Lowest luminance that can ever count as balloon paper."""
+BELOW_WHITE = 12
+"""How far under the page's own white a pixel still counts as balloon paper."""
 MIN_AREA = 0.004
 MAX_AREA = 0.25
 MIN_PAPER = 0.5
@@ -63,6 +65,20 @@ def _outline(pixels: list[int], width: int) -> tuple[list[Point], int]:
     return left + right, enclosed
 
 
+def _paper_level(grey: Any) -> int:
+    """Luminance from which a pixel is paper here, judged by the page's white.
+
+    Flat light greys (skies, faces, clothes) stay below it, while a yellowed
+    scan still has its balloons found.
+    """
+    histogram = grey.histogram()
+    brightest, seen = 255, histogram[255]
+    while seen < sum(histogram) / 100:
+        brightest -= 1
+        seen += histogram[brightest]
+    return max(LIGHT, brightest - BELOW_WHITE)
+
+
 def find_bubbles(image: Any) -> list[tuple[tuple[int, int, int, int], list[Point]]]:
     """Find balloons on a page.
 
@@ -76,7 +92,8 @@ def find_bubbles(image: Any) -> list[tuple[tuple[int, int, int, int], list[Point
     scale = max(1.0, max(grey.size) / WORK_SIDE)
     width, height = round(grey.width / scale), round(grey.height / scale)
     small = grey.resize((width, height))
-    light = bytearray(1 if value >= LIGHT else 0 for value in small.tobytes())
+    level = _paper_level(grey)
+    light = bytearray(1 if value >= level else 0 for value in small.tobytes())
     page_area = width * height
     found: list[tuple[tuple[int, int, int, int], list[Point]]] = []
     for start in range(page_area):

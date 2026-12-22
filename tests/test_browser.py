@@ -108,3 +108,20 @@ def test_render_letters_translated_regions(tmp_path: Path) -> None:
     assert out.convert("RGB").crop((x1, y1, x2, y2)).tobytes() != before.crop((x1, y1, x2, y2)).tobytes()
     x1, y1, x2, y2 = regions[1]["box"]
     assert out.convert("RGB").crop((x1, y1, x2, y2)).tobytes() == before.crop((x1, y1, x2, y2)).tobytes()
+
+
+def test_flat_light_grey_is_not_paper() -> None:
+    """A pale face or sky with ink on it is not taken for a balloon."""
+    page = _page()
+    draw = ImageDraw.Draw(page)
+    draw.ellipse((300, 420, 440, 580), fill=(238, 238, 238), outline="black", width=5)
+    draw.ellipse((350, 480, 390, 520), fill="black")
+
+    assert len(find_bubbles(page)) == 2
+
+
+def test_yellowed_scan_still_has_its_balloons() -> None:
+    """The paper level follows the page's own white."""
+    page = _page().point(lambda value: value * 225 // 255)
+
+    assert len(find_bubbles(page)) == 2

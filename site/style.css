@@ -24,4 +24,4 @@ textarea { display: block; width: 100%; padding: 8px; border: 1px solid #555; bo
   background: #0e0e11; color: inherit; font: 16px/1.4 system-ui, sans-serif; resize: vertical; }
 summary { display: list-item; }
 .note { color: #aaa; font-size: .85rem; }
-a { color: #91a7ff; }
+a { color: #91a7ff; display: inline-block; min-height: 44px; padding: 12px 0; }
