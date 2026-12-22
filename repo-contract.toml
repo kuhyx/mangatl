@@ -1,0 +1,11 @@
+# [site_app]: the browser version served at kuhy.duckdns.org/apps
+# (rules: ~/src/utils/site_app/CLAUDE.md).
+
+[site_app]
+name = "mangatl"
+title = "mangatl"
+summary = "Letter a Japanese manga page in English: mark the bubbles, translate, download."
+kind = "tool"
+build = "scripts/build_site_app.sh"
+dist = "build/site"
+limits = "No local models: bubbles are found by a simple search or marked by hand; reading and translating is done by you or your own chatbot."

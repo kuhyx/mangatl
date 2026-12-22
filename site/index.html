@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>mangatl — letter a manga page in English</title>
+<meta name="description" content="Mark the bubbles on a Japanese manga page, translate them, and get the page back lettered in English. Runs in your browser.">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+  <h1>mangatl</h1>
+  <label class="button">Open a page<input id="file" type="file" accept="image/*" hidden></label>
+  <button id="sample" type="button">Sample page</button>
+</header>
+<main>
+  <section class="page">
+    <div class="bar">
+      <button id="view-original" type="button" aria-pressed="true">Original</button>
+      <button id="view-english" type="button" aria-pressed="false" disabled>English</button>
+      <button id="mark" type="button" aria-pressed="false">Mark a bubble</button>
+      <button id="find" type="button">Find bubbles</button>
+    </div>
+    <p id="status" role="status"></p>
+    <canvas id="canvas"></canvas>
+    <div class="bar">
+      <button id="render" type="button" class="primary">Set English on the page</button>
+      <button id="download" type="button" disabled>Download PNG</button>
+    </div>
+  </section>
+  <section class="side">
+    <h2>Lines, in reading order</h2>
+    <ol id="regions"></ol>
+    <details id="chatbot">
+      <summary>Translate with your own chatbot</summary>
+      <p>Copy the prompt, give it to any chatbot together with the numbered picture, and paste the answer back.</p>
+      <label>Glossary, one <code>日本語 = English</code> per line
+        <textarea id="glossary" rows="2"></textarea></label>
+      <div class="bar">
+        <button id="copy" type="button">Copy prompt</button>
+        <button id="numbered" type="button">Save numbered picture</button>
+      </div>
+      <textarea id="prompt" rows="4" readonly aria-label="Prompt" hidden></textarea>
+      <label>The answer<textarea id="answer" rows="4" placeholder='{"lines": [...]}'></textarea></label>
+      <button id="apply" type="button">Apply answer</button>
+    </details>
+    <p class="note">Your page and text stay in this browser. Finding bubbles here is a simple search for
+      outlined white balloons; mark what it misses. Reading Japanese and translating is up to you or your
+      chatbot. <a href="https://github.com/kuhyx/mangatl">The full tool</a> does both with local models.
+      Font: <a href="OFL.txt">Comic Neue, OFL</a>.</p>
+  </section>
+</main>
+<script src="app.js"></script>
+</body>
+</html>
