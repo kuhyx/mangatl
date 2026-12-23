@@ -4,7 +4,8 @@ const $ = (id) => document.getElementById(id);
 const canvas = $("canvas");
 const ctx = canvas.getContext("2d");
 
-// page: {image: Blob (PNG), regions: [], result: Blob|null, context: [], glossary: ""}
+// page: {image: PNG bytes, regions: [], result: PNG bytes|null, context: [], glossary: ""}
+// Bytes, not Blobs: a private Safari tab refuses to store a Blob in IndexedDB.
 let work = null;
 let bitmap = null;
 let english = null;
@@ -61,7 +62,8 @@ async function busy(text, task) {
   document.body.classList.remove("busy");
   for (const b of document.querySelectorAll("#find, #render, #copy, #apply")) b.disabled = false;
 }
-const imageBytes = async () => new Uint8Array(await work.image.arrayBuffer());
+const bytesOf = async (blob) => new Uint8Array(await blob.arrayBuffer());
+const png = (bytes) => new Blob([bytes], { type: "image/png" });
 
 // --- drawing -------------------------------------------------------------
 function frames(target, scale) {
@@ -165,8 +167,8 @@ function changed() {
 
 // --- loading a page ------------------------------------------------------
 async function show() {
-  bitmap = await createImageBitmap(work.image);
-  english = work.result ? await createImageBitmap(work.result) : null;
+  bitmap = await createImageBitmap(png(work.image));
+  english = work.result ? await createImageBitmap(png(work.result)) : null;
   $("view-english").disabled = $("download").disabled = !english;
   $("glossary").value = work.glossary;
   $("answer").value = "";
@@ -185,7 +187,7 @@ async function open(blob, regions = []) {
   // Translated lines of the page before are context for the next one.
   const before = work ? work.regions.map((r) => r.target).filter(Boolean) : [];
   work = {
-    image: await sheet.convertToBlob({ type: "image/png" }),
+    image: await bytesOf(await sheet.convertToBlob({ type: "image/png" })),
     regions,
     result: null,
     context: [...(work?.context ?? []), ...before].slice(-24),
@@ -288,7 +290,7 @@ $("mark").addEventListener("click", () => {
 });
 $("find").addEventListener("click", () =>
   busy("Looking for bubbles…", async () => {
-    const found = JSON.parse(await python("detect", await imageBytes()));
+    const found = JSON.parse(await python("detect", work.image));
     const overlaps = (a, b) => a[0] < b[2] && b[0] < a[2] && a[1] < b[3] && b[1] < a[3];
     const fresh = found
       .filter((f) => !work.regions.some((r) => overlaps(f.box, r.box)))
@@ -302,9 +304,8 @@ $("find").addEventListener("click", () =>
 $("render").addEventListener("click", () =>
   busy("Lettering the page…", async () => {
     if (!work.regions.some((r) => r.target.trim())) return "Type or paste some English first.";
-    const png = await python("render", await imageBytes(), JSON.stringify(work.regions));
-    work.result = new Blob([png], { type: "image/png" });
-    english = await createImageBitmap(work.result);
+    work.result = await python("render", work.image, JSON.stringify(work.regions));
+    english = await createImageBitmap(png(work.result));
     $("view-english").disabled = $("download").disabled = false;
     setView("english");
     await save();
@@ -312,7 +313,7 @@ $("render").addEventListener("click", () =>
     return "Done.";
   }),
 );
-$("download").addEventListener("click", () => download(work.result, "page-english.png"));
+$("download").addEventListener("click", () => download(png(work.result), "page-english.png"));
 $("glossary").addEventListener("input", () => {
   work.glossary = $("glossary").value;
   save();
@@ -354,6 +355,8 @@ stored("readonly", (s) => s.get("work"))
   .catch(() => null)
   .then(async (kept) => {
     if (!kept) return sample();
+    // Pages saved before 2026-12-23 hold Blobs.
+    for (const key of ["image", "result"]) if (kept[key] instanceof Blob) kept[key] = await bytesOf(kept[key]);
     work = kept;
     await show();
   });
