@@ -105,9 +105,15 @@ def test_render_letters_translated_regions(tmp_path: Path) -> None:
     assert out.size == (800, 600)
     before = _page()
     x1, y1, x2, y2 = regions[0]["box"]
-    assert out.convert("RGB").crop((x1, y1, x2, y2)).tobytes() != before.crop((x1, y1, x2, y2)).tobytes()
+    assert (
+        out.convert("RGB").crop((x1, y1, x2, y2)).tobytes()
+        != before.crop((x1, y1, x2, y2)).tobytes()
+    )
     x1, y1, x2, y2 = regions[1]["box"]
-    assert out.convert("RGB").crop((x1, y1, x2, y2)).tobytes() == before.crop((x1, y1, x2, y2)).tobytes()
+    assert (
+        out.convert("RGB").crop((x1, y1, x2, y2)).tobytes()
+        == before.crop((x1, y1, x2, y2)).tobytes()
+    )
 
 
 def test_flat_light_grey_is_not_paper() -> None:
