@@ -117,6 +117,13 @@ ignore = [
 "src/mangatl/web/app.py" = [
   "PLC0415", # Pillow is imported only when an upload actually needs decoding
 ]
+"src/mangatl/browser/detect.py" = [
+  "ANN401", # Pillow images cross these signatures, as in the adapters
+]
+"site/draw_sample.py" = [
+  "INP001", # a script beside the page it draws for, not a package
+  "RUF001", # the sample's Japanese lines use full-width punctuation
+]
 "scripts/fetch_models.py" = [
   "PLC0415", # huggingface_hub is installed *by* the installer that calls this
 ]

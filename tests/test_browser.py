@@ -48,6 +48,7 @@ def _regions(*sources: str) -> str:
 
 
 def test_find_bubbles_finds_outlined_balloons_only() -> None:
+    """Two outlined balloons are found, an empty page has none."""
     found = find_bubbles(_page())
     assert len(found) == 2
     for (box, outline), left in zip(sorted(found), (80, 480), strict=True):
@@ -58,17 +59,20 @@ def test_find_bubbles_finds_outlined_balloons_only() -> None:
 
 
 def test_detect_returns_regions_in_manga_order() -> None:
+    """The right balloon comes first."""
     regions = json.loads(bridge.detect(_png(_page())))
     assert [r["box"][0] > 400 for r in regions] == [True, False]
 
 
 def test_order_reads_right_to_left() -> None:
+    """Regions moved by hand are sorted right to left again."""
     regions = json.loads(_regions("a", "b"))
     regions[0]["box"], regions[1]["box"] = [10, 10, 90, 90], [200, 10, 290, 90]
     assert [r["id"] for r in json.loads(bridge.order(json.dumps(regions)))] == ["r1", "r0"]
 
 
 def test_prompt_with_every_line_typed_is_the_tools_own() -> None:
+    """With all lines typed the prompt carries lines, glossary and context."""
     text = bridge.prompt(_regions("猫"), "猫 = cat\nnonsense", '["Earlier line"]')
     assert text.startswith(bridge.SYSTEM_PROMPT)
     assert "猫" in text
@@ -77,6 +81,7 @@ def test_prompt_with_every_line_typed_is_the_tools_own() -> None:
 
 
 def test_prompt_with_a_missing_line_asks_to_read_the_picture() -> None:
+    """An untyped line is asked for from the picture."""
     text = bridge.prompt(_regions("猫", ""))
     assert "read it from box 2" in text
     assert '"source"' in text
@@ -84,6 +89,7 @@ def test_prompt_with_a_missing_line_asks_to_read_the_picture() -> None:
 
 
 def test_apply_takes_strings_and_pairs() -> None:
+    """An answer may hold plain strings or source and target pairs."""
     answer = 'Sure!\n```json\n{"lines": ["One", {"source": "二", "target": "Two"}]}\n```'
     done = json.loads(bridge.apply(answer, _regions("一", "")))
     assert [(r["source"], r["target"]) for r in done] == [("一", "One"), ("二", "Two")]
@@ -91,11 +97,13 @@ def test_apply_takes_strings_and_pairs() -> None:
 
 @pytest.mark.parametrize("answer", ["no json here", '{"lines": ["only one"]}', '{"lines": 3}'])
 def test_apply_rejects_unusable_answers(answer: str) -> None:
-    with pytest.raises(ValueError, match="."):
+    """An answer that does not fit the page is refused."""
+    with pytest.raises(ValueError, match=r"."):
         bridge.apply(answer, _regions("一", "二"))
 
 
 def test_render_letters_translated_regions(tmp_path: Path) -> None:
+    """Only the translated region changes on the rendered page."""
     font = tmp_path / "font.ttf"
     font.write_bytes(ImageFont.load_default(20).path.getvalue())
     regions = json.loads(bridge.detect(_png(_page())))
