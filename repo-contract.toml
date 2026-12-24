@@ -9,3 +9,6 @@ kind = "tool"
 build = "scripts/build_site_app.sh"
 dist = "build/site"
 limits = "No local models: bubbles are found by a simple search or marked by hand; reading and translating is done by you or your own chatbot."
+
+[site_app.android]
+label = "MangaTl"
