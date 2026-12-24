@@ -1,27 +1,21 @@
+/* Layout and content only; every control takes its look from the shared components. */
 * { box-sizing: border-box; }
-body { margin: 0; background: #16161a; color: #eee; font: 16px/1.4 system-ui, sans-serif; }
+body { margin: 0; line-height: 1.4; }
 header, main { max-width: 1200px; margin: 0 auto; padding: 8px 12px; }
 header { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
 h1 { font-size: 1.4rem; margin: 0 auto 0 0; }
 h2 { font-size: 1rem; margin: 8px 0; }
 main { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 16px; align-items: start; }
 @media (max-width: 800px) { main { grid-template-columns: minmax(0, 1fr); } }
-button, .button, summary { min-height: 44px; padding: 10px 14px; border: 1px solid #555; border-radius: 8px;
-  background: #26262d; color: inherit; font: inherit; cursor: pointer; }
-button:disabled { opacity: .45; cursor: default; }
-button[aria-pressed="true"] { background: #3b5bdb; border-color: #3b5bdb; }
-.primary { background: #2b8a3e; border-color: #2b8a3e; }
-.bar { display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0; }
-#status { min-height: 1.4em; margin: 4px 0; color: #ffd43b; }
+.bar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 8px 0; }
+#status { min-height: 1.4em; margin: 4px 0; color: var(--accent-text); }
 canvas { display: block; max-width: 100%; max-height: 80vh; margin: 0 auto; background: #fff; }
-canvas.marking { touch-action: none; cursor: crosshair; outline: 3px solid #3b5bdb; }
+canvas.marking { touch-action: none; cursor: crosshair; outline: 3px solid var(--accent); }
 ol { list-style: none; padding: 0; margin: 0 0 12px; }
-li { border: 1px solid #444; border-radius: 8px; padding: 8px; margin-bottom: 8px; }
-li.selected { border-color: #ffd43b; }
+li { margin-bottom: 8px; }
 li header { padding: 0; justify-content: space-between; }
-label { display: block; margin: 6px 0; font-size: .9rem; }
-textarea { display: block; width: 100%; padding: 8px; border: 1px solid #555; border-radius: 6px;
-  background: #0e0e11; color: inherit; font: 16px/1.4 system-ui, sans-serif; resize: vertical; }
-summary { display: list-item; }
-.note { color: #aaa; font-size: .85rem; }
-a { color: #91a7ff; display: inline-block; min-height: 44px; padding: 12px 0; }
+label { margin: 6px 0; }
+textarea { width: 100%; resize: vertical; }
+summary { min-height: 48px; padding: 12px 0; cursor: pointer; }
+.note { color: var(--text-muted); font-size: var(--text-label); }
+a { color: var(--accent-text); display: inline-block; min-height: 44px; padding: 12px 0; }

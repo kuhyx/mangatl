@@ -1,0 +1,25 @@
+"""The local web page takes its look from the vendored shared styles."""
+
+from __future__ import annotations
+
+from typing import TYPE_CHECKING
+
+from fastapi.testclient import TestClient
+
+from mangatl.storage.db import Database
+from mangatl.web.app import create_app
+
+if TYPE_CHECKING:
+    from mangatl.config import Settings
+
+
+def test_web_ui_styles(settings: Settings) -> None:
+    """The index links the shared styles; only the three vendored files are served."""
+    with TestClient(create_app(settings, database=Database(":memory:"))) as client:
+        page = client.get("/").text
+        for name in ("tokens", "components-controls", "components-surfaces"):
+            assert f"/vendor/web-ui/{name}.css" in page
+            response = client.get(f"/vendor/web-ui/{name}.css")
+            assert response.status_code == 200
+            assert response.headers["content-type"].startswith("text/css")
+        assert client.get("/vendor/web-ui/app.py").status_code == 404

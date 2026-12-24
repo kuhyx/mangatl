@@ -36,23 +36,24 @@ HTTP_SERVER_ERROR = 500
 INDEX_HTML = """<!doctype html>
 <html lang="en"><head><meta charset="utf-8">
 <title>mangatl</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="stylesheet" href="/vendor/web-ui/tokens.css">
+<link rel="stylesheet" href="/vendor/web-ui/components-controls.css">
+<link rel="stylesheet" href="/vendor/web-ui/components-surfaces.css">
 <style>
- body{font-family:system-ui,sans-serif;max-width:52rem;margin:2rem auto;padding:0 1rem;
-      background:#111;color:#eee}
- a{color:#8cf} .row{display:flex;gap:1rem;flex-wrap:wrap}
- img{max-width:100%;border:1px solid #333;border-radius:4px}
- button,label{display:inline-block;padding:.6rem 1rem;font-size:1.4rem;cursor:pointer;
-      background:#222;border:1px solid #444;border-radius:4px;vertical-align:middle}
+ body{max-width:52rem;margin:2rem auto;padding:0 1rem}
+ .row{display:flex;gap:1rem;flex-wrap:wrap}
+ img{max-width:100%;border:1px solid var(--border);border-radius:var(--radius-sm)}
  #pick{max-height:3rem;vertical-align:middle}
- #out{margin-top:1.5rem;font-size:2rem} .line{padding:.3rem 0;border-bottom:1px solid #222}
- .ja{color:#888;font-size:.9rem}
+ #out{margin-top:1.5rem;font-size:2rem} .line{padding:.3rem 0;border-bottom:1px solid var(--border)}
+ .ja{color:var(--text-muted);font-size:var(--text-label)}
  .busy{animation:pulse 1s ease-in-out infinite alternate}
  @keyframes pulse{to{opacity:.3}}
 </style><script type="module" src="/vendor/kuhy-credit/kuhy-credit.js"></script></head><body>
-<label aria-label="Pick a page image" title="Open">&#x1F4C2;<input type="file" id="file"
+<label class="icon-btn" aria-label="Pick a page image" title="Open">&#x1F4C2;<input type="file" id="file"
  accept="image/*" hidden></label>
 <img id="pick" alt="" hidden>
-<button id="go" aria-label="Translate page" title="Translate">&#x1F50D;</button>
+<button id="go" class="icon-btn" aria-label="Translate page" title="Translate">&#x1F50D;</button>
 <div id="out" aria-live="polite"></div>
 <script>
 const file = document.getElementById('file');
@@ -131,6 +132,16 @@ def create_app(
         if name not in vendored:
             raise HTTPException(status_code=HTTP_NOT_FOUND)
         return FileResponse(vendor_dir / name, media_type="text/javascript")
+
+    styles_dir = Path(__file__).parent / "vendor" / "web-ui"
+    styles = frozenset({"tokens.css", "components-controls.css", "components-surfaces.css"})
+
+    @app.get("/vendor/web-ui/{name}")
+    async def web_ui_asset(name: str) -> FileResponse:
+        """Serve the vendored shared control styles (three files only)."""
+        if name not in styles:
+            raise HTTPException(status_code=HTTP_NOT_FOUND)
+        return FileResponse(styles_dir / name, media_type="text/css")
 
     @app.get("/api/health")
     async def health() -> dict[str, Any]:

@@ -114,6 +114,7 @@ function stale() {
 function field(region, key, label) {
   const wrap = document.createElement("label");
   const area = document.createElement("textarea");
+  wrap.className = "field";
   wrap.textContent = label;
   area.rows = 2;
   area.value = region[key];
@@ -130,7 +131,7 @@ function field(region, key, label) {
 }
 function select(id) {
   selected = id;
-  for (const li of $("regions").children) li.classList.toggle("selected", li.dataset.id === id);
+  for (const li of $("regions").children) li.classList.toggle("is-on", li.dataset.id === id);
   draw();
 }
 function list() {
@@ -138,11 +139,13 @@ function list() {
     ...work.regions.map((region, index) => {
       const li = document.createElement("li");
       li.dataset.id = region.id;
+      li.className = "card";
       const head = document.createElement("header");
       const name = document.createElement("strong");
       name.textContent = `Box ${index + 1}`;
       const remove = document.createElement("button");
       remove.type = "button";
+      remove.className = "btn-small";
       remove.textContent = "Delete";
       remove.addEventListener("click", () => {
         work.regions = work.regions.filter((r) => r !== region);
@@ -227,7 +230,7 @@ canvas.addEventListener("pointerdown", (event) => {
   const hit = work.regions.find(({ box }) => x >= box[0] && x < box[2] && y >= box[1] && y < box[3]);
   if (hit) {
     select(hit.id);
-    $("regions").querySelector(".selected").scrollIntoView({ block: "nearest", behavior: "smooth" });
+    $("regions").querySelector(".is-on").scrollIntoView({ block: "nearest", behavior: "smooth" });
   }
 });
 canvas.addEventListener("pointermove", (event) => {
