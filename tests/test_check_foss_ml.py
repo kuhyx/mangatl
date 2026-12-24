@@ -67,10 +67,10 @@ def test_broken_interpreter_fails_closed(tmp_path: Path) -> None:
     assert _run(tmp_path, [], ok=False).returncode == 2
 
 
-def test_installer_and_ci_use_the_gate() -> None:
-    """install-arch.sh and CI run this gate and no longer fetch torch."""
+def test_installer_and_nightly_use_the_gate() -> None:
+    """install-arch.sh and the nightly run use this gate and fetch no torch."""
     installer = (ROOT / "scripts" / "install-arch.sh").read_text()
-    ci = (ROOT / ".github" / "workflows" / "ci.yml").read_text()
-    for text in (installer, ci):
+    nightly = (ROOT / "scripts" / "nightly.sh").read_text()
+    for text in (installer, nightly):
         assert "check_foss_ml.sh" in text
         assert "download.pytorch.org" not in text

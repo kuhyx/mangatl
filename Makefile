@@ -10,7 +10,7 @@ export PYTHONPATH := $(CURDIR)/src$(if $(PYTHONPATH),:$(PYTHONPATH))
 
 .PHONY: check fmt lint types test cover integration install serve clean
 
-check: fmt lint types cover ## Run every quality gate, in the order CI runs them
+check: fmt lint types cover ## Run every quality gate
 
 fmt:
 	ruff format --check .

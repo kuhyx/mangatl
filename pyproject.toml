@@ -174,7 +174,7 @@ enable_error_code = [
 module = ["tests.*"]
 disallow_untyped_defs = true
 
-# The ML extras ship no stubs and are not installed in CI by design: every
+# The ML extras ship no stubs and are not installed in the unit tests' venv by design: every
 # adapter imports them lazily so the suite runs without a GPU. This is the
 # narrowest possible waiver -- named modules, import errors only.
 [[tool.mypy.overrides]]

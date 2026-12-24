@@ -1,4 +1,4 @@
-# The same gates CI runs, on the files you are actually committing.
+# The gates of `make check`, on the files you are actually committing.
 # `make check` remains the full-tree version.
 repos:
   - repo: https://github.com/pre-commit/pre-commit-hooks

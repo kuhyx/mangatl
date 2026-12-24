@@ -7,8 +7,8 @@ exceptions:
     pinned: "3.14.8"
     latest_known: "3.15.3"
     reason: >-
-      CI's integration job runs the real onnxruntime, and onnxruntime 1.32.0,
+      The nightly integration tests run the real onnxruntime, and onnxruntime 1.32.0,
       the newest release, has wheels for CPython 3.11 to 3.14 only. The app
-      itself runs on 3.14 too. The unit job needs no onnxruntime and stays on
+      itself runs on 3.14 too. The unit tests need no onnxruntime and stay on
       the newest Python.
     blocked_by: "transitive:onnxruntime@1.32.0"

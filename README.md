@@ -138,7 +138,7 @@ These lines list the default for each stage, its licence, and notes.
 make check      # it runs these tools: `ruff format --check`, `ruff check`, `mypy --strict`, `pytest`
 ```
 
-CI runs each of these gates.
+Each night the PC runs `scripts/nightly.sh`, which runs `ruff format` and the tests.
 
 - `ruff` runs with `select = ["ALL"]` and skips five rules.
   The docs say why we skip each one.
