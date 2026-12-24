@@ -15,6 +15,9 @@ if TYPE_CHECKING:
 
 def test_web_ui_styles(settings: Settings) -> None:
     """The index links the shared styles; only the three vendored files are served."""
+    # The real pipeline is built here, and it wants a font file (not read at start).
+    settings.font_dir.mkdir(parents=True, exist_ok=True)
+    (settings.font_dir / "any.ttf").touch()
     with TestClient(create_app(settings, database=Database(":memory:"))) as client:
         page = client.get("/").text
         for name in ("tokens", "components-controls", "components-surfaces"):
