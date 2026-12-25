@@ -14,15 +14,14 @@ if TYPE_CHECKING:
 
 
 def test_web_ui_styles(settings: Settings) -> None:
-    """The index links the shared styles; only the three vendored files are served."""
+    """The index links the shared styles; only the vendored ui.css is served."""
     # The real pipeline is built here, and it wants a font file (not read at start).
     settings.font_dir.mkdir(parents=True, exist_ok=True)
     (settings.font_dir / "any.ttf").touch()
     with TestClient(create_app(settings, database=Database(":memory:"))) as client:
         page = client.get("/").text
-        for name in ("tokens", "components-controls", "components-surfaces"):
-            assert f"/vendor/web-ui/{name}.css" in page
-            response = client.get(f"/vendor/web-ui/{name}.css")
-            assert response.status_code == 200
-            assert response.headers["content-type"].startswith("text/css")
+        assert "/vendor/web-ui/ui.css" in page
+        response = client.get("/vendor/web-ui/ui.css")
+        assert response.status_code == 200
+        assert response.headers["content-type"].startswith("text/css")
         assert client.get("/vendor/web-ui/app.py").status_code == 404

@@ -7,7 +7,7 @@ h1 { font-size: 1.4rem; margin: 0 auto 0 0; }
 h2 { font-size: 1rem; margin: 8px 0; }
 main { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 16px; align-items: start; }
 @media (max-width: 800px) { main { grid-template-columns: minmax(0, 1fr); } }
-.bar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 8px 0; }
+.toolbar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 8px 0; }
 #status { min-height: 1.4em; margin: 4px 0; color: var(--accent-text); }
 canvas { display: block; max-width: 100%; max-height: 80vh; margin: 0 auto; background: #fff; }
 canvas.marking { touch-action: none; cursor: crosshair; outline: 3px solid var(--accent); }
@@ -16,6 +16,5 @@ li { margin-bottom: 8px; }
 li header { padding: 0; justify-content: space-between; }
 label { margin: 6px 0; }
 textarea { width: 100%; resize: vertical; }
-summary { min-height: 48px; padding: 12px 0; cursor: pointer; }
 .note { color: var(--text-muted); font-size: var(--text-label); }
 a { color: var(--accent-text); display: inline-block; min-height: 44px; padding: 12px 0; }

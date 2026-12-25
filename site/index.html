@@ -6,9 +6,7 @@
 <title>mangatl — letter a manga page in English</title>
 <meta name="description" content="Mark the bubbles on a Japanese manga page, translate them, and get the page back lettered in English. Runs in your browser.">
 <link rel="icon" href="data:,">
-<link rel="stylesheet" href="tokens.css">
-<link rel="stylesheet" href="components-controls.css">
-<link rel="stylesheet" href="components-surfaces.css">
+<link rel="stylesheet" href="ui.css">
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
@@ -19,7 +17,7 @@
 </header>
 <main>
   <section class="page">
-    <div class="bar">
+    <div class="toolbar">
       <div class="segmented">
         <button id="view-original" type="button" aria-pressed="true">Original</button>
         <button id="view-english" type="button" aria-pressed="false" disabled>English</button>
@@ -29,7 +27,7 @@
     </div>
     <p id="status" role="status"></p>
     <canvas id="canvas"></canvas>
-    <div class="bar">
+    <div class="toolbar">
       <button id="render" type="button" class="btn-primary">Set English on the page</button>
       <button id="download" type="button" disabled>Download PNG</button>
     </div>
@@ -42,7 +40,7 @@
       <p>Copy the prompt, give it to any chatbot together with the numbered picture, and paste the answer back.</p>
       <label class="field">Glossary, one <code>日本語 = English</code> per line
         <textarea id="glossary" rows="2"></textarea></label>
-      <div class="bar">
+      <div class="toolbar">
         <button id="copy" type="button">Copy prompt</button>
         <button id="numbered" type="button">Save numbered picture</button>
       </div>
