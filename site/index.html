@@ -3,17 +3,20 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>mangatl — letter a manga page in English</title>
+<title>mangatl</title>
 <meta name="description" content="Mark the bubbles on a Japanese manga page, translate them, and get the page back lettered in English. Runs in your browser.">
 <link rel="icon" href="data:,">
-<link rel="stylesheet" href="ui.css">
+<link rel="stylesheet" href="tokens.css">
+<link rel="stylesheet" href="components-controls.css">
+<link rel="stylesheet" href="components-content.css">
+<link rel="stylesheet" href="components-surfaces.css">
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
 <header>
   <h1>mangatl</h1>
-  <label class="btn">Open a page<input id="file" type="file" accept="image/*" hidden></label>
-  <button id="sample" type="button">Sample page</button>
+  <label class="btn" data-tip="Open" data-demo="open">📂 Open<input id="file" type="file" accept="image/*" hidden></label>
+  <button id="sample" type="button">🖼️ Sample</button>
 </header>
 <main>
   <section class="page">
@@ -22,38 +25,39 @@
         <button id="view-original" type="button" aria-pressed="true">Original</button>
         <button id="view-english" type="button" aria-pressed="false" disabled>English</button>
       </div>
-      <button id="mark" type="button" class="chip" aria-pressed="false">Mark a bubble</button>
-      <button id="find" type="button">Find bubbles</button>
+      <button id="mark" type="button" class="chip" aria-pressed="false" data-tip="Mark" data-demo="add">✏️ Mark</button>
+      <button id="find" type="button" data-tip="Find" data-demo="search">🔍 Find</button>
     </div>
     <p id="status" role="status"></p>
     <canvas id="canvas"></canvas>
     <div class="toolbar">
-      <button id="render" type="button" class="btn-primary">Set English on the page</button>
-      <button id="download" type="button" disabled>Download PNG</button>
+      <button id="render" type="button" class="btn-primary" data-tip="Typeset" data-demo="edit">✒️ Typeset</button>
+      <button id="download" type="button" data-tip="Download" data-demo="download" disabled>⬇️ PNG</button>
     </div>
   </section>
   <section class="side">
-    <h2>Lines, in reading order</h2>
+    <h2>Lines</h2>
     <ol id="regions"></ol>
     <details id="chatbot">
-      <summary>Translate with your own chatbot</summary>
-      <p>Copy the prompt, give it to any chatbot together with the numbered picture, and paste the answer back.</p>
-      <label class="field">Glossary, one <code>日本語 = English</code> per line
-        <textarea id="glossary" rows="2"></textarea></label>
+      <summary>🤖 Chatbot</summary>
+      <label class="field">Glossary
+        <textarea id="glossary" rows="2" placeholder="猫=Cat"></textarea></label>
       <div class="toolbar">
-        <button id="copy" type="button">Copy prompt</button>
-        <button id="numbered" type="button">Save numbered picture</button>
+        <button id="copy" type="button" data-tip="Copy" data-demo="copy">1 📋 Prompt</button>
+        <button id="numbered" type="button" data-tip="Download" data-demo="download">2 🔢 Picture</button>
       </div>
       <textarea id="prompt" rows="4" readonly aria-label="Prompt" hidden></textarea>
-      <label class="field">The answer<textarea id="answer" rows="4" placeholder='{"lines": [...]}'></textarea></label>
-      <button id="apply" type="button">Apply answer</button>
+      <label class="field">3 Answer<textarea id="answer" rows="4" placeholder='{"lines": [...]}'></textarea></label>
+      <button id="apply" type="button" data-tip="Apply" data-demo="done">4 ✓ Apply</button>
     </details>
-    <p class="note">Your page and text stay in this browser. Finding bubbles here is a simple search for
-      outlined white balloons; mark what it misses. Reading Japanese and translating is up to you or your
-      chatbot. <a href="https://github.com/kuhyx/mangatl">The full tool</a> does both with local models.
-      Font: <a href="OFL.txt">Comic Neue, OFL</a>.</p>
+    <div class="toolbar note">
+      <div>🔒 Private</div>
+      <div><a href="https://github.com/kuhyx/mangatl">Source</a></div>
+      <div><a href="OFL.txt">OFL</a></div>
+    </div>
   </section>
 </main>
+<script type="module" src="tips.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

@@ -28,7 +28,7 @@ const stored = async (mode, run) => {
   });
 };
 const save = () =>
-  stored("readwrite", (s) => s.put(work, "work")).catch(() => say("This browser would not save the page."));
+  stored("readwrite", (s) => s.put(work, "work")).catch((error) => say(`⚠ Unsaved: ${error.message}`));
 
 // --- Python --------------------------------------------------------------
 let worker = null;
@@ -51,13 +51,13 @@ function python(call, ...args) {
 }
 const say = (text) => ($("status").textContent = text);
 async function busy(text, task) {
-  say(worker ? text : `${text} (loading Python, about 10 MB the first time)`);
+  say(worker ? text : `${text} · 10 MB`); // Python loads on first use
   document.body.classList.add("busy");
   for (const b of document.querySelectorAll("#find, #render, #copy, #apply")) b.disabled = true;
   try {
     say((await task()) || "");
   } catch (error) {
-    say(`Did not work: ${error.message}`);
+    say(`⚠ Failed: ${error.message}`);
   }
   document.body.classList.remove("busy");
   for (const b of document.querySelectorAll("#find, #render, #copy, #apply")) b.disabled = false;
@@ -156,11 +156,9 @@ function list() {
       return li;
     }),
   );
-  if (!work.regions.length) {
-    const li = document.createElement("li");
-    li.textContent = "No boxes yet. Tap “Find bubbles”, or “Mark a bubble” and drag on the page.";
-    $("regions").append(li);
-  }
+  // The next step is the highlighted button: find boxes first, then letter them.
+  $("find").classList.toggle("btn-primary", !work.regions.length);
+  $("render").classList.toggle("btn-primary", work.regions.length > 0);
 }
 function changed() {
   stale();
@@ -207,7 +205,7 @@ async function sample() {
   ]);
   work = null;
   await open(image, regions);
-  say("A sample page, already typed in. Tap “Set English on the page”.");
+  say("");
 }
 
 // --- marking -------------------------------------------------------------
@@ -276,9 +274,9 @@ $("file").addEventListener("change", async (event) => {
   if (!file) return;
   try {
     await open(file);
-    say("Now find or mark the bubbles.");
+    say("");
   } catch {
-    say("That file is not a picture this browser can read.");
+    say(`⚠ Unreadable: ${file.name}`);
   }
 });
 $("sample").addEventListener("click", sample);
@@ -289,10 +287,10 @@ $("mark").addEventListener("click", () => {
   $("mark").setAttribute("aria-pressed", on);
   canvas.classList.toggle("marking", on);
   if (on) setView("original");
-  say(on ? "Drag a box inside a bubble, around its text. Tap the button again to scroll." : "");
+  say(on ? "✏️ Drag" : "");
 });
 $("find").addEventListener("click", () =>
-  busy("Looking for bubbles…", async () => {
+  busy("⏳ Finding", async () => {
     const found = JSON.parse(await python("detect", work.image));
     const overlaps = (a, b) => a[0] < b[2] && b[0] < a[2] && a[1] < b[3] && b[1] < a[3];
     const fresh = found
@@ -301,19 +299,19 @@ $("find").addEventListener("click", () =>
     work.regions.push(...fresh);
     stale();
     await ordered();
-    return fresh.length ? `Found ${fresh.length} new.` : "Found no new bubbles. Mark them by hand.";
+    return fresh.length ? `🔍 +${fresh.length}` : "🔍 +0 · ✏️";
   }),
 );
 $("render").addEventListener("click", () =>
-  busy("Lettering the page…", async () => {
-    if (!work.regions.some((r) => r.target.trim())) return "Type or paste some English first.";
+  busy("⏳ Typesetting", async () => {
+    if (!work.regions.some((r) => r.target.trim())) return "⚠ Untranslated";
     work.result = await python("render", work.image, JSON.stringify(work.regions));
     english = await createImageBitmap(png(work.result));
     $("view-english").disabled = $("download").disabled = false;
     setView("english");
     await save();
     canvas.scrollIntoView({ block: "nearest", behavior: "smooth" });
-    return "Done.";
+    return "✓ Done";
   }),
 );
 $("download").addEventListener("click", () => download(png(work.result), "page-english.png"));
@@ -322,23 +320,23 @@ $("glossary").addEventListener("input", () => {
   save();
 });
 $("copy").addEventListener("click", () =>
-  busy("Writing the prompt…", async () => {
-    if (!work.regions.length) return "Mark or find the bubbles first.";
+  busy("⏳ Writing", async () => {
+    if (!work.regions.length) return "⚠ Unmarked";
     await ordered();
     const text = await python("prompt", JSON.stringify(work.regions), work.glossary, JSON.stringify(work.context));
     $("prompt").value = text;
     $("prompt").hidden = false;
     try {
       await navigator.clipboard.writeText(text);
-      return "Prompt copied.";
+      return "✓ Copied";
     } catch {
       $("prompt").select();
-      return "Copy the prompt from the box.";
+      return "⚠ Copy";
     }
   }),
 );
 $("numbered").addEventListener("click", async () => {
-  if (!work.regions.length) return say("Mark or find the bubbles first.");
+  if (!work.regions.length) return say("⚠ Unmarked");
   const sheet = new OffscreenCanvas(bitmap.width, bitmap.height);
   const paint = sheet.getContext("2d");
   paint.drawImage(bitmap, 0, 0);
@@ -347,10 +345,10 @@ $("numbered").addEventListener("click", async () => {
   download(await sheet.convertToBlob({ type: "image/png" }), "page-numbered.png");
 });
 $("apply").addEventListener("click", () =>
-  busy("Reading the answer…", async () => {
+  busy("⏳ Reading", async () => {
     work.regions = JSON.parse(await python("apply", $("answer").value, JSON.stringify(work.regions)));
     changed();
-    return "Lines filled in. Check them, then set the English.";
+    return "✓ Filled";
   }),
 );
 

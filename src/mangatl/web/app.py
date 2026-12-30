@@ -37,7 +37,10 @@ INDEX_HTML = """<!doctype html>
 <html lang="en"><head><meta charset="utf-8">
 <title>mangatl</title>
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<link rel="stylesheet" href="/vendor/web-ui/ui.css">
+<link rel="stylesheet" href="/vendor/web-ui/tokens.css">
+<link rel="stylesheet" href="/vendor/web-ui/components-controls.css">
+<link rel="stylesheet" href="/vendor/web-ui/components-content.css">
+<link rel="stylesheet" href="/vendor/web-ui/components-surfaces.css">
 <style>
  body{max-width:52rem;margin:2rem auto;padding:0 1rem}
  .row{display:flex;gap:1rem;flex-wrap:wrap}
@@ -132,7 +135,14 @@ def create_app(
         return FileResponse(vendor_dir / name, media_type="text/javascript")
 
     styles_dir = Path(__file__).parent / "vendor" / "web-ui"
-    styles = frozenset({"ui.css"})
+    styles = frozenset(
+        {
+            "tokens.css",
+            "components-controls.css",
+            "components-content.css",
+            "components-surfaces.css",
+        }
+    )
 
     @app.get("/vendor/web-ui/{name}")
     async def web_ui_asset(name: str) -> FileResponse:
