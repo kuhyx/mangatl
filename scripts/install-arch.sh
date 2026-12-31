@@ -202,6 +202,9 @@ Type=simple
 # --n-gpu-layers 999 offloads everything; a 3090 has the VRAM for it.
 # --device Vulkan0 pins the discrete GPU: Vulkan also lists the iGPU, and
 # llama.cpp would split the layers across both.
+# The card shows the CPU only a 256 MB window of its memory, and the browsers
+# use that too. A write through a full window kills the server with a bus error.
+Environment=GGML_VK_DISABLE_HOST_VISIBLE_VIDMEM=1
 ExecStart=$LLAMA_DIR/build/bin/llama-server \\
   --model $MODELS/$LLM_FILE \\
   --alias qwen3-14b-instruct \\
