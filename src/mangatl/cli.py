@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import argparse
 import sys
+import threading
 from pathlib import Path
 
 from PIL import Image
@@ -106,6 +107,18 @@ def main(argv: list[str] | None = None) -> int:
     import uvicorn
 
     from mangatl.web.app import create_app
+    from mangatl.web.idle import IdleWatch
 
-    uvicorn.run(create_app(settings), host=args.host, port=args.port)
+    app = create_app(settings)
+    if not settings.exit_idle_s:
+        uvicorn.run(app, host=args.host, port=args.port)
+        return 0
+    watch = IdleWatch(app, settings.exit_idle_s)
+    server = uvicorn.Server(uvicorn.Config(watch, host=args.host, port=args.port))
+
+    def stop() -> None:
+        server.should_exit = True
+
+    threading.Thread(target=watch.wait, args=(stop,), daemon=True).start()
+    server.run()
     return 0

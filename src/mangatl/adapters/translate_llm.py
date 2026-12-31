@@ -63,6 +63,7 @@ class HttpChatBackend(ChatBackend):
             json={
                 "model": self._settings.llm_model,
                 "temperature": self._settings.llm_temperature,
+                "chat_template_kwargs": {"enable_thinking": self._settings.llm_thinking},
                 "messages": [
                     {"role": "system", "content": system},
                     {"role": "user", "content": user},

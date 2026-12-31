@@ -63,6 +63,14 @@ Once you stop them, you get the card back.
 ./run.sh logs     # it tails the LLM log
 ```
 
+Both services free the card after ten minutes with no work.
+
+My manga app can send a page to `POST /api/letter`.
+It gets the same page back in English.
+The server does not keep that page.
+It gives back 422 if it finds no text.
+It gives back 503 if the model does not start.
+
 With no browser, it turns a whole chapter.
 It takes the sense of each page on to the next page.
 

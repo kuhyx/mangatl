@@ -11,7 +11,8 @@
 # Never touches data: the database, uploads, renders and models in
 # ~/.local/share/mangatl stay as they are.
 #
-# Note: this leaves the LLM running (~10 GB VRAM). `./run.sh stop` frees it.
+# Note: the units end by themselves after ten unused minutes, which frees the
+# LLM's ~10 GB of VRAM; `./run.sh stop` does it at once.
 
 set -euo pipefail
 
@@ -76,8 +77,7 @@ main() {
   bash "$SRC/scripts/check_llama_libs.sh" "$LLAMA_SERVER" \
     || die "llama-server is not runnable -- rerun scripts/install-arch.sh"
   systemctl --user daemon-reload
-  # Start, not restart, the LLM: its binary and model do not change with the
-  # repo, and a restart would reload 10 GB for nothing.
+  # The LLM's unit is bound to the web server's: the restart below takes both.
   systemctl --user start "$LLM_UNIT" || die "could not start $LLM_UNIT"
   wait_healthy "$LLM_HEALTH" "$LLM_UNIT"
   systemctl --user restart "$WEB_UNIT" || die "could not restart $WEB_UNIT"

@@ -195,6 +195,10 @@ install_units() {
 [Unit]
 Description=mangatl translation LLM (llama.cpp)
 After=network.target
+# It lives and ends with the web server, which switches itself off when unused.
+BindsTo=mangatl.service
+StartLimitIntervalSec=60
+StartLimitBurst=4
 
 [Service]
 Type=simple
@@ -232,6 +236,8 @@ Environment=MANGATL_DETECTOR_WEIGHTS=$MODELS/bubble-seg.onnx
 Environment=MANGATL_OCR_MODEL=$MODELS/manga-ocr
 Environment=MANGATL_LLM_BASE_URL=http://127.0.0.1:8081/v1
 Environment=MANGATL_LLM_MODEL=qwen3-14b-instruct
+# Kartka starts this unit for one page. Unused, it ends, and the model with it.
+Environment=MANGATL_EXIT_IDLE_S=600
 ExecStart=$VENV/bin/mangatl serve --host 127.0.0.1 --port 8781
 Restart=on-failure
 RestartSec=5
@@ -241,8 +247,7 @@ WantedBy=default.target
 EOF
 
   systemctl --user daemon-reload
-  systemctl --user enable mangatl-llm.service mangatl.service
-  log "  enabled. Start with: systemctl --user start mangatl-llm mangatl"
+  log "  installed. Start with: systemctl --user start mangatl"
 }
 
 verify() {

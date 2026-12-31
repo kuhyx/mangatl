@@ -39,6 +39,10 @@ class Settings(BaseSettings):
     llm_temperature: float = Field(default=0.3, ge=0.0, le=2.0)
     """Low but non-zero: manga dialogue needs some latitude, not none."""
 
+    llm_thinking: bool = Field(default=False)
+    """Let the model reason first. A page then takes 33 s instead of 7 s, and
+    on real pages the English was no better."""
+
     llm_timeout_s: float = Field(default=180.0, gt=0.0)
     """Whole-page requests on a 14B model are slow; do not set this low."""
 
@@ -56,6 +60,9 @@ class Settings(BaseSettings):
 
     max_upload_bytes: int = Field(default=32 * 1024 * 1024, gt=0)
     """Reject oversized uploads before touching disk."""
+
+    exit_idle_s: float = Field(default=0.0, ge=0.0)
+    """End the server after this long without a call; 0 keeps it running."""
 
     critique_pass: bool = Field(default=True)
     """Second-pass self-review. Roughly doubles latency, clearly worth it."""

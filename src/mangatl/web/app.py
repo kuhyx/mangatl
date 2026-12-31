@@ -21,6 +21,7 @@ from mangatl.domain.models import Page
 from mangatl.quality.glossary import Glossary
 from mangatl.storage.db import Database
 from mangatl.web.assembly import build_pipeline
+from mangatl.web.letter import register_letter_route
 
 if TYPE_CHECKING:
     from mangatl.pipeline import Pipeline
@@ -163,6 +164,7 @@ def create_app(
 
     _register_glossary_routes(app, glossary_path)
     _register_page_routes(app, config, db, engine, glossary_path)
+    register_letter_route(app, config, engine, glossary_path)
     return app
 
 
