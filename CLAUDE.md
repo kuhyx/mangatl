@@ -8,5 +8,5 @@ The test line runs through uv: `uv run --frozen` builds `.venv` from `uv.lock` (
 - nightly: `scripts/nightly.sh`
 - test-changed: `scripts/test_changed.sh`
 - lint: n/a: dropped (kuhy, 2026-11-27)
-- coverage: n/a: dropped (kuhy, 2026-11-27)
-- coverage-gaps: n/a: dropped (kuhy, 2026-11-27)
+- coverage: `.venv/bin/python -m pytest -q --cov --cov-branch --cov-report=xml`
+- coverage-gaps: `coverage-gaps coverage.xml`
