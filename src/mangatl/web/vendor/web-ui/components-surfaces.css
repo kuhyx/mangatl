@@ -131,6 +131,12 @@ dialog::backdrop,
   text-decoration: none;
 }
 
+/* A message that stays in the page: a card that holds one row. The row has the
+ * space already. <div class="card"><p class="list-row is-warning"><svg/>...</p></div> */
+.card:has(> .list-row:only-child) {
+  padding: 0;
+}
+
 .list-row small {
   color: var(--text-muted);
   font-size: var(--text-label);
@@ -163,7 +169,6 @@ dialog::backdrop,
   font: 600 var(--text-caption) / 1 var(--font-sans);
 }
 
-.banner,
 .toast {
   box-sizing: border-box;
   display: flex;
@@ -203,41 +208,27 @@ dialog::backdrop,
   --tone: var(--danger);
 }
 
-:is(.pill, .banner, .toast):is(.has-tone, .is-info, .is-success, .is-warning, .is-danger) {
+:is(.pill, .toast):is(.has-tone, .is-info, .is-success, .is-warning, .is-danger) {
   border-color: color-mix(in srgb, var(--tone) 40%, transparent);
   background-color: color-mix(in srgb, var(--tone) 16%, var(--surface-1));
+  --text-muted: var(--text); /* the quiet colour is under 7:1 on a wash */
 }
 
-:is(.pill, .banner, .toast):is(.has-tone, .is-info, .is-success, .is-warning, .is-danger) > svg {
+:is(.pill, .toast, .list-row):is(.has-tone, .is-info, .is-success, .is-warning, .is-danger) > svg {
   color: var(--tone);
 }
 
-/* One progress bar. <progress> says how far a thing is. Its variant .bar is a
- * share of a whole, and may carry the --tone of its part:
- * <span class="bar"><i style="width: 40%"></i></span> */
-progress,
-.bar {
+/* One progress bar: how far a thing is, or what part of a whole it is. The
+ * color of a group goes on a .dot beside its name. */
+progress {
   height: 4px;
   overflow: hidden;
   border: 0;
   border-radius: 2px;
   background: var(--border);
-}
-
-progress {
   width: 100%;
   appearance: none;
   color: var(--accent);
-}
-
-.bar {
-  display: block;
-}
-
-.bar > * {
-  display: block;
-  height: 100%;
-  background-color: var(--tone, var(--accent));
 }
 
 progress::-webkit-progress-bar {
@@ -297,24 +288,40 @@ progress.is-small {
 
 /* Bars -------------------------------------------------------------------- */
 
-.top-bar {
+.page-actions {
+  position: fixed;
+  z-index: 2;
+  right: max(var(--space-3), env(safe-area-inset-right));
+  bottom: max(var(--space-3), env(safe-area-inset-bottom));
   box-sizing: border-box;
   display: flex;
-  gap: var(--space-2);
+  flex-wrap: wrap;
   align-items: center;
-  min-height: 56px;
-  padding: 4px var(--space-3);
-  border: 0;
-  background-color: var(--bg);
+  justify-content: flex-end;
+  max-width: calc(100vw - 2 * var(--space-3));
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background-color: var(--surface-2);
   box-shadow: none;
   color: var(--text);
 }
 
-.top-bar :where(h1, .title) {
-  margin: 0;
-  margin-inline-end: auto;
-  font-size: var(--text-title);
-  font-weight: 600;
+/* The end of the page comes free of the actions that lie over it. */
+body:has(.page-actions) {
+  padding-bottom: calc(48px + 2 * var(--space-3) + env(safe-area-inset-bottom));
+}
+
+.panel {
+  box-sizing: border-box;
+  display: flex;
+  gap: var(--space-2);
+  align-items: center;
+  padding: 4px var(--space-3);
+  border: 0;
+  border-radius: 0;
+  background-color: var(--surface-1);
+  box-shadow: none;
+  color: var(--text);
 }
 
 .bottom-bar {
@@ -362,7 +369,7 @@ progress.is-small {
 }
 
 /* An icon beside the words of a row has one size and never shrinks. */
-:is(.menu :is(button, a), .list-row, .banner, .toast) > svg {
+:is(.menu :is(button, a), .list-row, .toast) > svg {
   flex: none;
   width: 24px;
   height: 24px;
@@ -381,6 +388,14 @@ progress.is-small {
   border-color: var(--accent);
   background-color: var(--accent);
   color: var(--on-fill);
+  --film: rgb(33 29 27);
+  --text-muted: var(--on-fill);
+  --accent-text: var(--on-fill);
+}
+
+/* A control in a picked row: a gold ring would be gold on gold. */
+:is(.list-row, tr):is([aria-selected="true"], [aria-current]:not([aria-current="false"]), .is-on) {
+  --focus-ring: var(--on-fill);
 }
 
 .list-row:is([aria-selected="true"], [aria-current]:not([aria-current="false"]), .is-on) small {
@@ -395,7 +410,13 @@ progress.is-small {
   cursor: not-allowed;
 }
 
-/* Hover and press are a film of the control's own text colour. */
+/* Hover and press are a film of the control's own text colour. On a fill it is
+ * ink in both themes: a film of paper would take the label under 7:1. What is
+ * quiet or gold at rest turns to plain text beneath the film, for the same reason. */
+:is(.btn-primary, .btn-danger, .fab, .on-image) {
+  --film: rgb(33 29 27);
+}
+
 @media (hover: hover) {
   :is(
       button:not(.bare),
@@ -412,9 +433,22 @@ progress.is-small {
       .menu :is(button, a)
     ):hover:not(:disabled, [aria-disabled="true"]) {
     background-image: linear-gradient(
-      color-mix(in srgb, currentcolor 8%, transparent),
-      color-mix(in srgb, currentcolor 8%, transparent)
+      color-mix(in srgb, var(--film, currentcolor) 8%, transparent),
+      color-mix(in srgb, var(--film, currentcolor) 8%, transparent)
     );
+  }
+
+  :is(button, a, .tap):hover:not(
+      :disabled,
+      [aria-disabled="true"],
+      [aria-pressed="true"],
+      [aria-selected="true"],
+      [aria-checked="true"],
+      [aria-current]:not([aria-current="false"]),
+      .is-on
+    ) {
+    --text-muted: var(--text);
+    --accent-text: var(--text);
   }
 }
 
@@ -423,7 +457,48 @@ progress.is-small {
     [aria-disabled="true"]
   ) {
   background-image: linear-gradient(
-    color-mix(in srgb, currentcolor 14%, transparent),
-    color-mix(in srgb, currentcolor 14%, transparent)
+    color-mix(in srgb, var(--film, currentcolor) 14%, transparent),
+    color-mix(in srgb, var(--film, currentcolor) 14%, transparent)
   );
+}
+
+/* Where the neighbours or the box would cut the ring off, it is drawn inside, in
+ * the colour of the label: that one shows on the accent fill too. */
+:is(.segmented > *, .tabs > *, .bottom-bar > *, .list-row, .menu :is(button, a), .on-image):focus-visible,
+.segmented > :has(> input:focus-visible) {
+  outline-color: currentcolor;
+  outline-offset: -3px;
+}
+
+/* High contrast mode takes every fill away: the browser's own box, slider and
+ * list show what is on, and a thing that is picked gets the system's colours. */
+@media (forced-colors: active) {
+  input:where([type="checkbox"], [type="radio"], [type="range"]),
+  progress,
+  select:where(:not([multiple], [size])) {
+    appearance: auto;
+    background-image: none;
+  }
+
+  input:where([type="checkbox"], [type="radio"])::before {
+    content: none !important;
+  }
+
+  select:where(:not([multiple], [size])) {
+    margin-block: 0;
+    border: 1px solid;
+  }
+
+  :is(.chip, .segmented > *, .list-row, .menu :is(button, a), .icon-btn, tr, .bottom-bar > *):is(
+      [aria-pressed="true"],
+      [aria-selected="true"],
+      [aria-checked="true"],
+      [aria-current]:not([aria-current="false"]),
+      .is-on,
+      :has(> input:checked)
+    ) {
+    forced-color-adjust: none;
+    background-color: Highlight;
+    color: HighlightText;
+  }
 }

@@ -18,3 +18,5 @@ label { margin: 6px 0; }
 textarea { width: 100%; resize: vertical; }
 .note { color: var(--text-muted); font-size: var(--text-label); }
 a { color: var(--accent-text); display: inline-block; min-height: 44px; padding: 12px 0; }
+/* WCAG 2.5.5: a short link is as wide as a finger. */
+.toolbar.note a { display: inline-flex; align-items: center; justify-content: center; min-width: 48px; min-height: 48px; }

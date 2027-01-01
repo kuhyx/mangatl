@@ -52,14 +52,30 @@ INDEX_HTML = """<!doctype html>
  .busy{animation:pulse 1s ease-in-out infinite alternate}
  @keyframes pulse{to{opacity:.3}}
 </style><script type="module" src="/vendor/kuhy-credit/kuhy-credit.js"></script></head><body>
-<label class="icon-btn" aria-label="Pick a page image" title="Open">&#x1F4C2;<input type="file" id="file"
+<main aria-label="mangatl">
+<label class="icon-btn" tabindex="0" role="button" aria-label="Pick a page image" title="Open">&#x1F4C2;<input type="file" id="file"
  accept="image/*" hidden></label>
-<img id="pick" alt="" hidden>
+<img id="pick" alt="Chosen page" hidden>
 <button id="go" class="icon-btn" aria-label="Translate page" title="Translate">&#x1F50D;</button>
 <div id="out" aria-live="polite"></div>
+</main>
 <script>
 const file = document.getElementById('file');
 const pick = document.getElementById('pick');
+// An error is a glyph to see and words to hear (WCAG 3.3.1).
+const fail = (out, glyph, words) => {
+  const mark = document.createElement('span');
+  mark.role = 'img';
+  mark.ariaLabel = mark.title = words;
+  mark.append(glyph);
+  out.replaceChildren(mark);
+};
+// Enter and Space open the file picker too (WCAG 2.1.3).
+file.parentElement.onkeydown = (event) => {
+  if (event.key !== 'Enter' && event.key !== ' ') return;
+  event.preventDefault();
+  file.click();
+};
 // The chosen page's thumbnail replaces the native "No file chosen" text.
 file.onchange = () => {
   const f = file.files[0];
@@ -70,16 +86,17 @@ document.getElementById('go').onclick = async () => {
   const f = file.files[0];
   const out = document.getElementById('out');
   out.className = '';
-  if (!f) { out.textContent = '❌'; return; }
+  if (!f) { fail(out, '❌', 'Pick a page first'); return; }
   out.className = 'busy';
   out.textContent = '⏳';
   const fd = new FormData(); fd.append('file', f);
   const r = await fetch('/api/pages', {method: 'POST', body: fd});
   out.className = '';
-  if (!r.ok) { out.textContent = '⚠'; return; }
+  if (!r.ok) { fail(out, '⚠', 'The page could not be translated'); return; }
   const d = await r.json();
-  out.innerHTML = '<div class="row"><img src="/api/pages/' + d.id + '/render"></div>' +
-    d.regions.map(x => '<div class="line"><div class="ja">' + x.source_text +
+  out.innerHTML = '<div class="row"><img alt="Translated page" ' +
+    'src="/api/pages/' + d.id + '/render"></div>' +
+    d.regions.map(x => '<div class="line"><div class="ja" lang="ja">' + x.source_text +
     '</div><div>' + x.target_text + '</div></div>').join('');
 };
 </script>

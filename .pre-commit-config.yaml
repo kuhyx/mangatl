@@ -33,3 +33,19 @@ repos:
         language: system
         pass_filenames: false
         files: ^(CLAUDE\.md|AGENTS\.md|scripts/test_changed\.sh)$|(^|/)(AndroidManifest\.xml|build\.gradle(\.kts)?|strings\.xml|pubspec\.yaml|repo-contract\.toml|[^/]+\.desktop|package\.json|assets/icon/[^/]+\.png)$|\.(dart|css|scss|html|astro|svelte|vue|tsx|jsx)$
+
+      # The pages hold WCAG 2.2 AAA: the shared gate opens them in a browser
+      # (~/src/utils/wcag_dart), and the AgentReady checker where there is a site.
+      - id: agent-ready
+        name: pages (WCAG 2.2 AAA, AgentReady)
+        entry: scripts/check_agent_ready.sh
+        language: system
+        pass_filenames: false
+        files: '^(web/|site/|src/[^/]+/web/|scripts/build_site_app\.sh$|repo-contract\.toml$)'
+
+      - id: wcag-app
+        name: the app page (WCAG 2.2 AAA)
+        entry: scripts/check_wcag_app.sh
+        language: system
+        pass_filenames: false
+        files: '^(src/mangatl/web/|scripts/check_wcag_app\.sh$)'

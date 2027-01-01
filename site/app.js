@@ -361,3 +361,12 @@ stored("readonly", (s) => s.get("work"))
     work = kept;
     await show();
   });
+
+// A file button is a label: Enter and Space open it too (WCAG 2.1.3).
+for (const label of document.querySelectorAll("label.btn")) {
+  label.onkeydown = (event) => {
+    if (event.key !== "Enter" && event.key !== " ") return;
+    event.preventDefault();
+    label.control.click();
+  };
+}
