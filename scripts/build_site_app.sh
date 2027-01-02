@@ -7,7 +7,7 @@ out=build/site
 rm -rf "$out"
 mkdir -p "$out" build/fonts
 cp site/{index.html,style.css,app.js,worker.js,sample.png,sample.json,OFL.txt} "$out"
-# The shared look of every control (@kuhyx/web-ui, web_ui-v0.16.0).
+# The shared look of every control (@kuhyx/web-ui, web_ui-v0.17.0).
 cp src/mangatl/web/vendor/web-ui/*.{css,js} "$out"
 
 # Comic Neue (SIL OFL 1.1), pinned by checksum.
